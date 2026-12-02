@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Panel · Aparta</title>
+<style>
+  :root{--bg:#fdf7f1;--card:#ffffff;--line:#f0e6dc;--ink:#3b3548;--muted:#8a8398;--peach:#ffcfb8;--peach-d:#f29d7c;--mint:#cdeedd;--mint-d:#3f8c6b;--lav:#e4dcf7;--lav-d:#7563b8;--sky:#d6e8f8;--sky-d:#3d6f9b;--rose:#fbd5dc;--rose-d:#c9566b;--sun:#fff0c2;--sun-d:#8a6d10;--sh:0 6px 24px rgba(120,90,70,.08)}
+  *{box-sizing:border-box}
+  body{margin:0;color:var(--ink);font:15px/1.5 ui-rounded,"SF Pro Rounded","Nunito","Quicksand","Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;background:
+     radial-gradient(560px 380px at 4% -6%,#ffe6d6 0%,transparent 70%),
+     radial-gradient(520px 360px at 100% 4%,#e6defa 0%,transparent 70%),var(--bg);background-attachment:fixed}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+  h1,h2{font-weight:800;letter-spacing:-.02em;margin:0}
+  h1{font-size:32px} h2{font-size:17px;margin-bottom:12px}
+  .kicker{display:inline-block;background:var(--lav);color:var(--lav-d);border-radius:999px;padding:3px 12px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+  .top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:20px;flex-wrap:wrap}
+  .kpis{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+  .kpi{border-radius:20px;padding:14px 18px;min-width:150px;box-shadow:var(--sh)}
+  .kpi:nth-child(1){background:var(--mint)} .kpi:nth-child(2){background:var(--sky)} .kpi:nth-child(3){background:var(--sun)} .kpi:nth-child(4){background:var(--lav)} .kpi:nth-child(5){background:var(--rose)}
+  .kpi b{display:block;font-size:30px;font-weight:800;line-height:1.1}
+  .kpi span{color:#5b5470;font-size:12px;font-weight:600}
+  .cols{display:grid;gap:18px;grid-template-columns:1.6fr 1fr;align-items:start}
+  @media(max-width:900px){.cols{grid-template-columns:1fr}}
+  .cols>div{display:flex;flex-direction:column;gap:18px}
+  .box{background:var(--card);border-radius:22px;padding:18px;overflow:auto;box-shadow:var(--sh)}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{color:var(--muted);font-weight:700;text-align:left;font-size:12px;padding:6px 8px}
+  td{padding:10px 8px;border-top:1px solid var(--line);vertical-align:middle}
+  tr.fila{cursor:pointer;transition:background .15s} tr.fila:hover{background:#fff7f0} tr.fila.sel{background:#fff1e8}
+  .badge{display:inline-block;border-radius:999px;padding:3px 12px;font-size:12px;font-weight:700}
+  .b-PENDIENTE_PAGO{background:var(--sun);color:var(--sun-d)} .b-CONFIRMADA{background:var(--mint);color:var(--mint-d)}
+  .b-COMPLETADA{background:var(--sky);color:var(--sky-d)} .b-NO_SHOW,.b-REVISION_MANUAL,.b-FALLIDA{background:var(--rose);color:var(--rose-d)}
+  .b-EXPIRADA,.b-CANCELADA{background:#eee9f2;color:var(--muted)}
+  button{background:var(--lav);border:0;color:var(--lav-d);border-radius:999px;padding:6px 13px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:transform .15s,background .15s}
+  button:hover{background:#d8cdf3;transform:translateY(-1px)}
+  button.ok{background:var(--mint);color:var(--mint-d)} button.no{background:var(--rose);color:var(--rose-d)}
+  input{background:#fffaf6;border:2px solid var(--line);color:var(--ink);border-radius:14px;padding:9px 12px;font:inherit}
+  input:focus{outline:none;border-color:var(--peach-d);box-shadow:0 0 0 4px rgba(242,157,124,.18)}
+  .log{font-size:13px}
+  .log div{padding:6px 0;border-top:1px solid var(--line)} .log div:first-child{border-top:0}
+  .log .t{color:var(--muted)} .log .k{color:var(--lav-d);font-weight:700}
+  .tabs{display:flex;gap:8px;margin-bottom:18px}
+  .tabs button{background:#fff;color:var(--muted);padding:9px 18px;font-size:14px;box-shadow:var(--sh)}
+  .tabs button.on{background:var(--peach-d);color:#fff}
+  textarea{width:100%;background:#fffaf6;border:2px solid var(--line);color:var(--ink);border-radius:14px;padding:9px 12px;font:inherit;resize:vertical}
+  textarea:focus,select:focus{outline:none;border-color:var(--peach-d)}
+  select{background:#fffaf6;border:2px solid var(--line);color:var(--ink);border-radius:14px;padding:9px 12px;font:inherit}
+  .form{display:grid;gap:10px;grid-template-columns:1fr 1fr} .form .full{grid-column:1/-1}
+  .form label{display:block;color:var(--muted);font-size:12px;font-weight:700;margin-bottom:3px}
+  .form input,.form select,.form textarea{width:100%}
+  @media(max-width:560px){.form{grid-template-columns:1fr}}
+  .dias{display:flex;gap:6px;flex-wrap:wrap}
+  .dias label{display:inline-flex;align-items:center;gap:6px;background:#fff7f0;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700;color:var(--ink);cursor:pointer;margin:0}
+  .dias input{width:auto}
+  .dias label.on{background:var(--mint);color:var(--mint-d)}
+  .guardado{color:var(--mint-d);font-size:13px;font-weight:700;margin-left:8px}
+  .plantilla{background:linear-gradient(135deg,#fff3e9,#f3ecff);border-radius:16px;padding:12px 14px;margin-bottom:14px}
+  .plantilla .aviso{margin:8px 0 0}
+  .svc{background:#fff7f0;border-radius:16px;padding:12px;margin-bottom:10px}
+  .svc.off{opacity:.55}
+  .svc .g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+  .svc .g label{display:block;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:2px}
+  .svc input{width:100%;padding:7px 10px;font-size:14px}
+  .svc .acc{display:flex;gap:6px}
+  #login{max-width:380px;margin:12vh auto;background:var(--card);padding:28px;border-radius:24px;box-shadow:var(--sh)}
+  .muted{color:var(--muted)} .hidden{display:none}
+  .err{color:var(--rose-d);font-size:13px;margin-top:8px}
+  .promo{border-radius:18px;padding:14px;margin-bottom:12px;background:#fff7f0}
+  .promo.activa{background:#eefaf3}
+  .promo h3{margin:0 0 4px;font-size:15px;font-weight:800} .promo p{margin:4px 0 10px;color:var(--muted);font-size:13px}
+  .promo input[type=number]{width:70px;padding:5px 8px;font-size:13px}
+  .aviso{background:var(--sun);color:var(--sun-d);border-radius:12px;padding:8px 12px;font-size:12px;margin-bottom:10px}
+  .heat{display:grid;gap:3px;font-size:10px;color:var(--muted)} .heat div{padding:4px 0;text-align:center;border-radius:6px}
+  .asist .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+  .asist form{display:flex;gap:8px;margin-bottom:10px} .asist form input{flex:1}
+  .asist .resp{font-size:14px;margin:6px 0 10px;background:var(--mint);color:#24523f;border-radius:14px;padding:10px 14px}
+  .asist table{margin-bottom:12px} .asist h3{margin:12px 0 4px;font-size:14px;font-weight:800}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="login">
+    <div class="kicker">Panel del negocio</div><h1>Acceso</h1>
+    <p class="muted">Ingresa el token de administrador.</p>
+    <input id="token" type="password" placeholder="Token" style="width:100%" autocomplete="current-password">
+    <p><button id="entrar">Entrar</button></p><div class="err" id="loginerr"></div>
+  </div>
+
+  <div id="app" class="hidden">
+    <div class="top">
+      <div><div class="kicker">Panel del negocio</div><h1>Agenda y cobros</h1></div>
+      <div class="muted" id="actualizado"></div>
+    </div>
+    <div class="tabs"><button id="tab-agenda" class="on">Agenda y cobros</button><button id="tab-negocio">Mi negocio</button></div>
+    <div id="vista-agenda">
+    <div class="kpis" id="kpis"></div>
+    <div class="cols">
+      <div class="box"><h2>Citas próximas</h2>
+        <table><thead><tr><th>Horario</th><th>Cliente</th><th>Servicio</th><th>Estado</th><th>Cobro CoDi</th><th></th></tr></thead><tbody id="citas"></tbody></table>
+      </div>
+      <div style="display:grid;gap:18px;align-content:start">
+        <div class="box"><h2>Sugerencias de promoción</h2>
+          <p class="muted" style="margin:0 0 10px;font-size:13px">El sistema solo sugiere. Las reservas siguen funcionando sin tu aprobación; un descuento se aplica únicamente si lo aceptas.</p>
+          <div id="promos"></div><button id="generar">Generar sugerencias</button> <span class="muted" id="promo-aviso"></span></div>
+        <div class="box asist"><h2>Pregunta a tu negocio</h2>
+          <div class="chips" id="chips"></div>
+          <form id="asistform"><input id="pregunta" maxlength="500" placeholder="Ej. ¿qué horas tengo más flojas?" autocomplete="off"><button id="asistir">Preguntar</button></form>
+          <div class="muted" id="asistnota" style="font-size:12px;margin-bottom:8px">Solo consulta datos: no cambia precios, citas ni promociones.</div>
+          <div id="asistresp"></div></div>
+        <div class="box"><h2>Ocupación esperada</h2><div id="mapa"></div></div>
+        <div class="box"><h2 id="detalle-titulo">Bitácora de la cita</h2><div class="log" id="detalle"><span class="muted">Selecciona una cita.</span></div></div>
+        <div class="box"><h2>Actividad reciente</h2><div class="log" id="reciente"></div></div>
+      </div>
+    </div>
+    </div>
+
+    <div id="vista-negocio" class="hidden">
+      <div class="cols">
+        <div style="display:grid;gap:18px;align-content:start">
+          <div class="box"><h2>Tu negocio</h2>
+            <div class="plantilla">
+              <label for="n-giro" class="muted" style="font-size:12px;font-weight:700">¿Qué tipo de negocio es?</label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px">
+                <select id="n-giro"></select>
+                <label style="font-size:13px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="n-ejemplos" style="width:auto"> agregar servicios de ejemplo</label>
+                <button id="n-plantilla">Aplicar plantilla</button>
+              </div>
+              <div class="aviso hidden" id="n-aviso"></div>
+              <div class="muted" style="font-size:12px;margin-top:6px">La plantilla cambia los textos y nombres que ve el cliente. No borra tus servicios ni tus citas.</div>
+            </div>
+            <div class="form">
+              <div class="full"><label for="n-nombre">Nombre del negocio</label><input id="n-nombre" maxlength="80"></div>
+              <div class="full"><label for="n-titulo">Título de la página de reservas</label><input id="n-titulo" maxlength="80"></div>
+              <div class="full"><label for="n-desc">Mensaje de bienvenida</label><textarea id="n-desc" rows="3" maxlength="400"></textarea></div>
+              <div><label for="n-dir">Dirección (opcional)</label><input id="n-dir" maxlength="160"></div>
+              <div><label for="n-tel">Teléfono de contacto (opcional)</label><input id="n-tel" maxlength="40"></div>
+              <div><label for="n-es">Cómo le llamas al servicio</label><input id="n-es" maxlength="30" placeholder="Servicio, Consulta..."></div>
+              <div><label for="n-er">Cómo le llamas al lugar</label><input id="n-er" maxlength="30" placeholder="Silla, Consultorio..."></div>
+              <div><label for="n-ec">Cómo le llamas a quien reserva</label><input id="n-ec" maxlength="30" placeholder="Cliente, Paciente..."></div>
+            </div>
+            <p><button id="n-guardar" class="ok">Guardar datos</button><span class="guardado" id="n-ok"></span></p>
+          </div>
+          <div class="box"><h2>Horario de atención</h2>
+            <div class="form">
+              <div><label for="h-ap">Abre</label><input id="h-ap" type="time"></div>
+              <div><label for="h-ci">Cierra</label><input id="h-ci" type="time"></div>
+              <div class="full"><label>Días de atención</label><div class="dias" id="h-dias"></div></div>
+              <div><label for="h-slot">Intervalo entre citas</label><select id="h-slot"></select></div>
+              <div><label for="h-ant">Anticipación mínima (min)</label><input id="h-ant" type="number" min="0" max="1440"></div>
+            </div>
+            <p class="muted" style="font-size:12px">Cambiar el horario no cancela citas ya reservadas. El intervalo solo se puede cambiar si no hay citas futuras.</p>
+            <p><button id="h-guardar" class="ok">Guardar horario</button><span class="guardado" id="h-ok"></span></p>
+          </div>
+        </div>
+        <div style="display:grid;gap:18px;align-content:start">
+          <div class="box"><h2 id="s-titulo">Servicios</h2>
+            <div id="s-filas"></div>
+            <div class="muted" style="font-size:12px;margin:8px 0">Los cambios de precio aplican a reservas nuevas; las citas ya hechas conservan el suyo.</div>
+            <h2 style="font-size:14px;margin-top:14px">Agregar</h2>
+            <div class="form"><div class="full"><input id="s-nombre" maxlength="60" placeholder="Nombre"></div>
+              <div><input id="s-dur" type="number" min="5" max="480" placeholder="Duración (min)"></div>
+              <div><input id="s-precio" type="number" min="1" step="0.5" placeholder="Precio $"></div>
+              <div><input id="s-pct" type="number" min="1" max="100" placeholder="Anticipo %" value="40" title="Porcentaje que se cobra por CoDi al apartar"></div>
+              <div><button id="s-agregar" class="ok">Agregar</button></div></div>
+          </div>
+          <div class="box"><h2 id="r-titulo">Lugares de atención</h2>
+            <div id="r-lista"></div>
+            <div style="display:flex;gap:8px;margin-top:8px"><input id="r-nombre" maxlength="60" placeholder="Nombre del nuevo lugar" style="flex:1"><button id="r-agregar" class="ok">Agregar</button></div>
+            <div class="muted" style="font-size:12px;margin-top:6px">Cada lugar atiende una cita a la vez. Más lugares = más citas al mismo horario.</div>
+          </div>
+          <div class="box"><h2>Así lo ve el cliente</h2><p class="muted" style="font-size:13px">Abre la página de reservas con tus cambios ya aplicados.</p><button id="ver-cliente">Abrir página del cliente</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let TOKEN = ""; let seleccion = null; let timer = null;
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function guardar(v) { try { v ? sessionStorage.setItem("aparta_admin", v) : sessionStorage.removeItem("aparta_admin"); } catch (_) {} }
+function leer() { try { return sessionStorage.getItem("aparta_admin") || ""; } catch (_) { return ""; } }
+async function api(url, method, cuerpo) {
+  const r = await fetch(url, { method: method || "GET", headers: Object.assign({ "X-Admin-Token": TOKEN }, cuerpo ? { "Content-Type": "application/json" } : {}), body: cuerpo ? JSON.stringify(cuerpo) : undefined });
+  let d = null; try { d = await r.json(); } catch (_) {}
+  if (r.status === 401 || r.status === 503) { const e = new Error((d && d.detail) || "No autorizado"); e.auth = true; throw e; }
+  if (!r.ok) throw new Error(Array.isArray(d && d.detail) ? d.detail.map((x) => (x.loc || []).slice(-1) + ": " + x.msg).join("; ") : (d && d.detail) || "Error");
+  return d;
+}
+function hora(iso) { const [f, h] = iso.split("T"); return f.slice(5) + " " + h.slice(0, 5); }
+function horaTs(iso) { return new Date(iso).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); }
+
+function pintarKpis(r) {
+  const c = $("kpis"); c.replaceChildren();
+  const add = (v, t) => { const k = el("div", "kpi"); k.append(el("b", "", v), el("span", "", t)); c.append(k); };
+  add("$" + r.anticipos_cobrados, "Cobrado por CoDi");
+  add(String(r.por_estado.CONFIRMADA || 0), "Confirmadas");
+  add(String(r.por_estado.PENDIENTE_PAGO || 0), "Esperando pago");
+  add(String((r.por_estado.EXPIRADA || 0)), "Expiradas");
+  add(String((r.por_estado.REVISION_MANUAL || 0) + (r.por_estado.NO_SHOW || 0)), "Requieren atención");
+}
+function accion(c, ruta, texto) {
+  const b = el("button", ruta === "completar" ? "ok" : ruta === "cancelar" || ruta === "no-show" ? "no" : "", texto);
+  b.addEventListener("click", async (ev) => { ev.stopPropagation(); try { await api("/api/admin/citas/" + c.codigo + "/" + ruta, "POST"); refrescar(); } catch (e) { alert(e.message); } });
+  return b;
+}
+function pintarCitas(lista) {
+  const tb = $("citas"); tb.replaceChildren();
+  if (!lista.length) { const tr = el("tr"); const td = el("td", "muted", "Sin citas en el periodo."); td.colSpan = 6; tr.append(td); tb.append(tr); return; }
+  lista.forEach((c) => {
+    const tr = el("tr", "fila" + (c.codigo === seleccion ? " sel" : ""));
+    tr.addEventListener("click", () => { seleccion = c.codigo; cargarDetalle(c); pintarCitas(lista); });
+    const estadoTd = el("td"); estadoTd.append(el("span", "badge b-" + c.estado, c.estado.replace("_", " ")));
+    const acc = el("td");
+    if (c.estado === "CONFIRMADA") { acc.append(accion(c, "completar", "Completar"), document.createTextNode(" "), accion(c, "no-show", "No llegó"), document.createTextNode(" "), accion(c, "cancelar", "Cancelar")); }
+    else if (c.estado === "PENDIENTE_PAGO") { acc.append(accion(c, "cancelar", "Cancelar")); }
+    tr.append(el("td", "", hora(c.inicio)), el("td", "", c.cliente), el("td", "", c.servicio), estadoTd, el("td", "", "$" + c.cobrado_ahora + (c.pago === "total" ? " · total" : " · anticipo")), acc);
+    tb.append(tr);
+  });
+}
+async function cargarDetalle(c) {
+  $("detalle-titulo").textContent = "Bitácora · " + c.cliente;
+  const evs = await api("/api/admin/citas/" + c.codigo + "/eventos");
+  pintarLog($("detalle"), evs, false);
+}
+function pintarLog(cont, evs, orden) {
+  cont.replaceChildren();
+  if (!evs.length) { cont.append(el("span", "muted", "Sin eventos.")); return; }
+  (orden ? evs : evs).forEach((e) => {
+    const d = el("div"); d.append(el("span", "t", horaTs(e.ts) + "  "), el("span", "k", e.tipo), el("div", "muted", e.detalle)); cont.append(d);
+  });
+}
+function okBtn(b) { b.classList.add("ok"); return b; }
+function noBtn(b) { b.classList.add("no"); return b; }
+function promoAccion(texto, fn) {
+  const b = el("button", "", texto);
+  b.addEventListener("click", async () => { try { await fn(); cargarPromos(); } catch (e) { alert(e.message); } });
+  return b;
+}
+function pintarPromos(r) {
+  const c = $("promos"); c.replaceChildren();
+  if (!r.promociones.length) c.append(el("p", "muted", "Sin sugerencias ni promociones vigentes."));
+  r.promociones.forEach((p) => {
+    const card = el("div", "promo" + (p.estado === "ACTIVA" ? " activa" : ""));
+    card.append(el("h3", "", p.dia + " " + p.fecha.slice(5) + " · " + p.hora_inicio + "–" + p.hora_fin + " · " + (p.estado === "ACTIVA" ? "ACTIVA " : "") + p.descuento_pct + "%"));
+    card.append(el("p", "", p.motivo));
+    if (p.estado === "SUGERIDA") {
+      const inp = el("input"); inp.type = "number"; inp.min = 1; inp.max = r.descuento_max_pct; inp.value = p.descuento_pct;
+      card.append(inp, document.createTextNode(" % "),
+        okBtn(promoAccion("Aceptar", () => api("/api/admin/promociones/" + p.id + "/aceptar", "POST", { descuento_pct: parseInt(inp.value, 10) }))),
+        document.createTextNode(" "), noBtn(promoAccion("Rechazar", () => api("/api/admin/promociones/" + p.id + "/rechazar", "POST"))));
+    } else card.append(promoAccion("Desactivar", () => api("/api/admin/promociones/" + p.id + "/desactivar", "POST")));
+    c.append(card);
+  });
+}
+async function cargarPromos() { pintarPromos(await api("/api/admin/promociones")); }
+function pintarMapa(m) {
+  const c = $("mapa"); c.replaceChildren();
+  if (m.pct_sinteticas > 50) c.append(el("div", "aviso", "Basado en historial de ejemplo (" + m.pct_sinteticas + "% sintético), no en ventas reales."));
+  if (!m.suficiente) c.append(el("div", "aviso", "Historial insuficiente (" + m.n_citas + " citas): aún no se generan sugerencias."));
+  const g = el("div", "heat"); g.style.gridTemplateColumns = "44px repeat(" + m.dias.length + ",1fr)";
+  g.append(el("div")); m.dias.forEach((d) => g.append(el("div", "", d.slice(0, 3))));
+  m.horas.forEach((h, i) => { g.append(el("div", "", h)); m.valores[i].forEach((v) => { const d = el("div", "", v + "%"); d.style.background = "rgba(242,157,124," + (0.12 + v / 100 * 0.78).toFixed(2) + ")"; d.style.color = v > 80 ? "#fff" : "#5a3a2c"; g.append(d); }); });
+  c.append(g);
+}
+async function cargarPronostico() { pintarMapa(await api("/api/admin/pronostico")); }
+$("generar").addEventListener("click", async () => {
+  try { const r = await api("/api/admin/promociones/generar", "POST"); $("promo-aviso").textContent = r.aviso || (r.creadas.length + " nuevas"); cargarPromos(); } catch (e) { alert(e.message); }
+});
+function pintarRespuesta(r) {
+  const c = $("asistresp"); c.replaceChildren();
+  if (r.respuesta) c.append(el("div", "resp", r.respuesta));
+  (r.tablas || []).forEach((t) => {
+    c.append(el("h3", "", t.titulo));
+    if (t.pct_sinteticas > 50) c.append(el("div", "aviso", "Historial de ejemplo (" + t.pct_sinteticas + "% sintético)."));
+    const tb = el("table"); const hd = el("tr"); t.columnas.forEach((x) => hd.append(el("th", "", x))); tb.append(hd);
+    if (!t.filas.length) { const tr = el("tr"); const td = el("td", "muted", "Sin datos."); td.colSpan = t.columnas.length; tr.append(td); tb.append(tr); }
+    t.filas.forEach((f) => { const tr = el("tr"); f.forEach((v) => tr.append(el("td", "", String(v)))); tb.append(tr); });
+    c.append(tb);
+  });
+}
+async function cargarConsultas() {
+  const r = await api("/api/admin/consultas");
+  r.consultas.forEach((q) => { const b = el("button", "", q.nombre.replace(/_/g, " ")); b.title = q.descripcion; b.addEventListener("click", async () => { try { pintarRespuesta({ tablas: [await api("/api/admin/consultas/" + q.nombre)] }); } catch (e) { alert(e.message); } }); $("chips").append(b); });
+  $("asistform").classList.toggle("hidden", !r.asistente_disponible);
+  if (!r.asistente_disponible) $("asistnota").textContent = "El asistente de IA no está configurado; usa las consultas rápidas.";
+}
+$("asistform").addEventListener("submit", async (ev) => {
+  ev.preventDefault(); const q = $("pregunta").value.trim(); if (!q) return;
+  $("asistresp").replaceChildren(el("div", "muted", "Consultando…"));
+  try { pintarRespuesta(await api("/api/admin/asistente", "POST", { pregunta: q })); } catch (e) { pintarRespuesta({ respuesta: e.message }); }
+});
+async function refrescar() {
+  try {
+    const [r, citas, rec] = await Promise.all([api("/api/admin/resumen"), api("/api/admin/citas"), api("/api/admin/eventos")]);
+    pintarKpis(r); pintarCitas(citas); pintarLog($("reciente"), rec, true);
+    if (seleccion) { const c = citas.find((x) => x.codigo === seleccion); if (c) cargarDetalle(c); }
+    $("actualizado").textContent = "Actualizado " + new Date().toLocaleTimeString("es-MX");
+  } catch (e) { if (e.auth) salir(e.message); }
+}
+function salir(msg) { clearInterval(timer); guardar(""); TOKEN = ""; $("app").classList.add("hidden"); $("login").classList.remove("hidden"); $("loginerr").textContent = msg || ""; }
+async function entrar() {
+  TOKEN = $("token").value.trim() || leer();
+  try { await api("/api/admin/resumen"); guardar(TOKEN); $("login").classList.add("hidden"); $("app").classList.remove("hidden"); refrescar(); cargarPromos(); cargarPronostico(); cargarConsultas(); timer = setInterval(refrescar, 3000); setInterval(cargarPromos, 15000); }
+  catch (e) { $("loginerr").textContent = e.auth ? e.message : "No se pudo conectar."; }
+}
+
+const DIAS_NOMBRE = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+let CFG = null;
+function aviso(id, texto) { const e = $(id); e.textContent = texto; if (texto) setTimeout(() => { e.textContent = ""; }, 3500); }
+function tab(cual) {
+  $("vista-agenda").classList.toggle("hidden", cual !== "agenda"); $("vista-negocio").classList.toggle("hidden", cual !== "negocio");
+  $("tab-agenda").classList.toggle("on", cual === "agenda"); $("tab-negocio").classList.toggle("on", cual === "negocio");
+  if (cual === "negocio") cargarNegocio();
+}
+function pintarAvisoGiro() { const g = CFG.giros.find((x) => x.clave === $("n-giro").value); const a = $("n-aviso"); a.textContent = g ? g.aviso : ""; a.classList.toggle("hidden", !g || !g.aviso); }
+function llenarNegocio(n) {
+  $("n-giro").value = n.giro; $("n-nombre").value = n.nombre; $("n-titulo").value = n.titulo; $("n-desc").value = n.descripcion;
+  $("n-dir").value = n.direccion; $("n-tel").value = n.telefono; $("n-es").value = n.etiqueta_servicio; $("n-er").value = n.etiqueta_recurso; $("n-ec").value = n.etiqueta_cliente;
+  $("h-ap").value = n.apertura; $("h-ci").value = n.cierre; $("h-ant").value = n.min_anticipacion_min;
+  const slot = $("h-slot"); slot.replaceChildren(); CFG.slots_permitidos.forEach((m) => { const o = el("option", "", m + " min"); o.value = m; slot.append(o); }); slot.value = n.slot_min;
+  const dd = $("h-dias"); dd.replaceChildren();
+  DIAS_NOMBRE.forEach((nombre, i) => { const l = el("label", n.dias_abiertos.includes(i) ? "on" : ""); const c = el("input"); c.type = "checkbox"; c.value = i; c.checked = n.dias_abiertos.includes(i); c.addEventListener("change", () => l.classList.toggle("on", c.checked)); l.append(c, document.createTextNode(nombre)); dd.append(l); });
+  $("s-titulo").textContent = n.etiqueta_servicio + "s"; $("r-titulo").textContent = "Lugares de atención (" + n.etiqueta_recurso.toLowerCase() + ")";
+  pintarAvisoGiro();
+}
+async function cargarNegocio() {
+  CFG = await api("/api/admin/negocio");
+  const g = $("n-giro"); g.replaceChildren(); CFG.giros.forEach((x) => { const o = el("option", "", x.nombre); o.value = x.clave; g.append(o); });
+  llenarNegocio(CFG.negocio); cargarServiciosAdmin(); cargarRecursos();
+}
+async function guardarNegocio(cuerpo, okId) {
+  try { CFG.negocio = await api("/api/admin/negocio", "PUT", cuerpo); llenarNegocio(CFG.negocio); aviso(okId, "Guardado ✓"); } catch (e) { alert(e.message); }
+}
+function filaServicio(s) {
+  const card = el("div", "svc" + (s.activo ? "" : " off"));
+  const nom = el("input"); nom.value = s.nombre; nom.maxLength = 60; nom.setAttribute("aria-label", "Nombre");
+  const g = el("div", "g");
+  const campo = (rotulo, v, extra) => { const w = el("div"); const l = el("label", "", rotulo); const i = el("input"); i.type = "number"; i.value = v; Object.assign(i, extra); w.append(l, i); g.append(w); return i; };
+  const dur = campo("Minutos", s.duracion_min, { min: 5, max: 480 }), pre = campo("Precio $", s.precio, { min: 1, step: 0.5 }), pct = campo("Anticipo %", s.anticipo_pct, { min: 1, max: 100 });
+  const acc = el("div", "acc"); const guardar = el("button", "ok", "Guardar"); const toggle = el("button", s.activo ? "no" : "", s.activo ? "Ocultar al cliente" : "Mostrar al cliente");
+  const act = (cuerpo) => async () => { try { await api("/api/admin/servicios/" + s.id, "PUT", cuerpo()); cargarServiciosAdmin(); } catch (e) { alert(e.message); } };
+  guardar.addEventListener("click", act(() => ({ nombre: nom.value, duracion_min: parseInt(dur.value, 10), precio: parseFloat(pre.value), anticipo_pct: parseInt(pct.value, 10) })));
+  toggle.addEventListener("click", act(() => ({ activo: !s.activo })));
+  acc.append(guardar, toggle); card.append(nom, g, acc); return card;
+}
+async function cargarServiciosAdmin() { const lista = await api("/api/admin/servicios"); const tb = $("s-filas"); tb.replaceChildren(); lista.forEach((s) => tb.append(filaServicio(s))); }
+async function cargarRecursos() {
+  const lista = await api("/api/admin/recursos"); const c = $("r-lista"); c.replaceChildren();
+  lista.forEach((r) => {
+    const f = el("div"); f.style.cssText = "display:flex;gap:8px;margin-bottom:6px;align-items:center" + (r.activo ? "" : ";opacity:.55");
+    const i = el("input"); i.value = r.nombre; i.style.cssText = "flex:1;min-width:0";
+    const g = el("button", "ok", "Guardar"); const t = el("button", r.activo ? "no" : "", r.activo ? "Desactivar" : "Activar");
+    g.addEventListener("click", async () => { try { await api("/api/admin/recursos/" + r.id, "PUT", { nombre: i.value }); cargarRecursos(); } catch (e) { alert(e.message); } });
+    t.addEventListener("click", async () => { try { await api("/api/admin/recursos/" + r.id, "PUT", { activo: !r.activo }); cargarRecursos(); } catch (e) { alert(e.message); } });
+    g.style.flex = t.style.flex = "none"; f.append(i, g, t); c.append(f);
+  });
+}
+$("tab-agenda").addEventListener("click", () => tab("agenda"));
+$("tab-negocio").addEventListener("click", () => tab("negocio"));
+$("n-giro").addEventListener("change", pintarAvisoGiro);
+$("n-plantilla").addEventListener("click", async () => {
+  if (!confirm("Se cambiarán el título, el mensaje y los nombres que ve el cliente. Tus servicios y citas no se borran. ¿Continuar?")) return;
+  try { const r = await api("/api/admin/negocio/plantilla", "POST", { giro: $("n-giro").value, agregar_servicios: $("n-ejemplos").checked }); CFG.negocio = r.negocio; llenarNegocio(r.negocio); cargarServiciosAdmin(); cargarRecursos(); aviso("n-ok", "Plantilla aplicada ✓" + (r.servicios_agregados ? " (" + r.servicios_agregados + " servicios agregados)" : "")); } catch (e) { alert(e.message); }
+});
+$("n-guardar").addEventListener("click", () => guardarNegocio({ giro: $("n-giro").value, nombre: $("n-nombre").value, titulo: $("n-titulo").value, descripcion: $("n-desc").value, direccion: $("n-dir").value, telefono: $("n-tel").value, etiqueta_servicio: $("n-es").value, etiqueta_recurso: $("n-er").value, etiqueta_cliente: $("n-ec").value }, "n-ok"));
+$("h-guardar").addEventListener("click", () => guardarNegocio({ apertura: $("h-ap").value, cierre: $("h-ci").value, dias_abiertos: [...$("h-dias").querySelectorAll("input:checked")].map((c) => parseInt(c.value, 10)), slot_min: parseInt($("h-slot").value, 10), min_anticipacion_min: parseInt($("h-ant").value, 10) }, "h-ok"));
+$("s-agregar").addEventListener("click", async () => {
+  try { await api("/api/admin/servicios", "POST", { nombre: $("s-nombre").value, duracion_min: parseInt($("s-dur").value, 10), precio: parseFloat($("s-precio").value), anticipo_pct: parseInt($("s-pct").value, 10) }); ["s-nombre", "s-dur", "s-precio"].forEach((i) => ($(i).value = "")); cargarServiciosAdmin(); } catch (e) { alert(e.message); }
+});
+$("r-agregar").addEventListener("click", async () => { try { await api("/api/admin/recursos", "POST", { nombre: $("r-nombre").value }); $("r-nombre").value = ""; cargarRecursos(); } catch (e) { alert(e.message); } });
+$("ver-cliente").addEventListener("click", () => window.open("/", "_blank"));
+$("entrar").addEventListener("click", entrar);
+$("token").addEventListener("keydown", (e) => { if (e.key === "Enter") entrar(); });
+if (leer()) { $("token").value = leer(); entrar(); }
+</script>
+</body>
+</html>

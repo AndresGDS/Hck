@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aparta tu cita</title>
+<style>
+  :root{--bg:#fdf7f1;--card:#ffffff;--line:#f0e6dc;--ink:#3b3548;--muted:#8a8398;--peach:#ffcfb8;--peach-d:#f29d7c;--mint:#cdeedd;--mint-d:#4f9d7b;--lav:#e4dcf7;--lav-d:#8573c4;--sky:#d6e8f8;--rose:#fbd5dc;--rose-d:#c9566b;--sun:#fff0c2;--accent:#f29d7c;--sh:0 6px 24px rgba(120,90,70,.08)}
+  *{box-sizing:border-box}
+  body{margin:0;color:var(--ink);font:16px/1.55 ui-rounded,"SF Pro Rounded","Nunito","Quicksand","Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;background:
+     radial-gradient(520px 360px at 8% -4%,#ffe6d6 0%,transparent 70%),
+     radial-gradient(480px 340px at 100% 6%,#e6defa 0%,transparent 70%),
+     radial-gradient(520px 380px at 50% 105%,#d9f1e5 0%,transparent 70%),var(--bg);background-attachment:fixed}
+  .wrap{max-width:720px;margin:0 auto;padding:36px 18px 80px}
+  h1,h2{font-weight:800;letter-spacing:-.02em;margin:0}
+  h1{font-size:clamp(32px,7vw,48px);line-height:1.08;margin:8px 0 10px}
+  h2{font-size:19px;margin:0 0 14px;display:flex;align-items:center;gap:10px}
+  .kicker{display:inline-block;background:var(--lav);color:var(--lav-d);border-radius:999px;padding:4px 14px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+  .lede{color:var(--muted);max-width:54ch;margin:0 0 26px;font-size:17px}
+  section{background:var(--card);border-radius:22px;padding:22px 22px 24px;margin-bottom:16px;box-shadow:var(--sh)}
+  .num{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--peach);color:#8a3f22;font-size:15px;font-weight:800}
+  .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+  .card{background:#fffaf6;border:2px solid transparent;border-radius:16px;padding:14px 16px;cursor:pointer;text-align:left;color:inherit;font:inherit;transition:transform .18s,box-shadow .18s,border-color .18s;box-shadow:0 2px 10px rgba(120,90,70,.06)}
+  .card:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(120,90,70,.12)}
+  .card.sel{border-color:var(--peach-d);background:#fff1e8}
+  .card b{display:block;font-size:17px}
+  .card small{color:var(--muted)}
+  .slots{display:flex;flex-wrap:wrap;gap:8px}
+  .slot{background:var(--sky);border:0;color:#2f5a80;border-radius:999px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer;transition:transform .15s,background .15s}
+  .slot:hover{transform:scale(1.05)}
+  .slot.sel{background:var(--peach-d);color:#fff;box-shadow:0 4px 12px rgba(242,157,124,.45)}
+  .slot small{display:block;font-size:10px;font-weight:700;color:var(--mint-d);line-height:1.1}
+  .slot.sel small{color:#fff}
+  label{display:block;color:var(--muted);font-size:13px;font-weight:600;margin:12px 0 5px}
+  input{width:100%;background:#fffaf6;border:2px solid var(--line);color:var(--ink);border-radius:14px;padding:11px 14px;font:inherit;transition:border-color .15s,box-shadow .15s}
+  input:focus{outline:none;border-color:var(--peach-d);box-shadow:0 0 0 4px rgba(242,157,124,.18)}
+  .row{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+  @media(max-width:560px){.row{grid-template-columns:1fr} section{padding:18px}}
+  .resumen{background:linear-gradient(135deg,#fff3e9,#f3ecff);border-radius:18px;padding:16px 18px;margin:18px 0}
+  .resumen p{margin:4px 0;color:var(--muted)}
+  .resumen strong{color:var(--ink)}
+  .pagos{display:grid;gap:12px;grid-template-columns:1fr 1fr;margin-top:12px}
+  @media(max-width:420px){.pagos{grid-template-columns:1fr}}
+  .opc{background:#fff;border:2px solid transparent;border-radius:18px;padding:12px 14px;text-align:left;cursor:pointer;font:inherit;color:var(--ink);box-shadow:0 2px 10px rgba(120,90,70,.08);transition:transform .15s,border-color .15s}
+  .opc:hover{transform:translateY(-2px)} .opc.sel{border-color:var(--peach-d);background:#fff1e8}
+  .opc .big{font-size:26px;margin:2px 0} .opc small{color:var(--muted);font-size:12px}
+  .big{font-size:36px;font-weight:800;color:var(--peach-d)}
+  button.cta{background:var(--peach-d);color:#fff;border:0;border-radius:16px;padding:15px 22px;font:700 17px ui-rounded,"SF Pro Rounded","Nunito","Quicksand","Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;cursor:pointer;width:100%;box-shadow:0 8px 20px rgba(242,157,124,.4);transition:transform .15s,box-shadow .15s}
+  button.cta:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 12px 24px rgba(242,157,124,.5)}
+  button.cta:disabled{background:#ecdcd3;box-shadow:none;cursor:not-allowed}
+  button.ghost{background:var(--lav);border:0;color:var(--lav-d);border-radius:14px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer;transition:transform .15s}
+  button.ghost:hover{transform:translateY(-1px)}
+  .msg{border-radius:14px;padding:10px 14px;margin:12px 0;font-size:14px}
+  .msg.err{background:var(--rose);color:#8f2d41}
+  .msg.info{background:var(--sun);color:#7a6420}
+  .pago{text-align:center}
+  .pago img{width:min(290px,78vw);border-radius:20px;background:#fff;padding:12px;box-shadow:var(--sh)}
+  .timer{font-variant-numeric:tabular-nums;color:var(--lav-d);font-size:24px;font-weight:800}
+  .ok{color:var(--mint-d)}
+  .chat{background:var(--card);border-radius:22px;padding:18px;margin:0 0 16px;box-shadow:var(--sh)}
+  .chat .hilo{max-height:270px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin:10px 0}
+  .chat .b{padding:9px 14px;border-radius:18px;font-size:15px;max-width:86%;white-space:pre-wrap;animation:sube .25s ease}
+  .chat .b.u{align-self:flex-end;background:var(--peach);color:#6b2f17;border-bottom-right-radius:6px}
+  .chat .b.a{align-self:flex-start;background:var(--mint);color:#24523f;border-bottom-left-radius:6px}
+  .chat form{display:flex;gap:8px} .chat form input{flex:1}
+  .chat small{color:var(--muted);display:block;margin-top:8px;font-size:12px}
+  @keyframes sube{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .hidden{display:none}
+  footer{color:var(--muted);font-size:12px;margin-top:26px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="kicker" id="negocio">&nbsp;</div>
+  <h1 id="titulo">Aparta tu lugar ✨</h1>
+  <p class="lede" id="descripcion"></p>
+
+  <div class="chat hidden" id="chat">
+    <div class="kicker">Asistente de reservas</div>
+    <div class="hilo" id="hilo"><div class="b a">Hola, cuéntame qué necesitas y para cuándo, y te ayudo a apartarlo. También puedes usar el formulario de abajo.</div></div>
+    <div class="resumen hidden" id="propuesta"></div>
+    <form id="chatform"><input id="chattxt" maxlength="500" placeholder="Cuéntame qué necesitas y para cuándo" autocomplete="off"><button class="ghost" id="chatsend">Enviar</button></form>
+    <small>Es un asistente de IA. No cobra nada: solo se aparta tu cita cuando eliges cómo pagar y completas el pago por CoDi.</small>
+  </div>
+
+  <div id="reserva">
+    <section><h2><span class="num">1</span><span id="lbl-servicio">Servicio</span></h2><div class="grid" id="servicios"></div></section>
+    <section><h2><span class="num">2</span>Día y hora</h2>
+      <input type="date" id="fecha" style="max-width:220px">
+      <div class="slots" id="horarios" style="margin-top:14px"></div>
+      <div class="msg info hidden" id="sinhorarios">No hay horarios libres ese día. Prueba con otra fecha.</div>
+    </section>
+    <section><h2><span class="num">3</span>Tus datos</h2>
+      <div class="row">
+        <div><label for="nombre">Nombre</label><input id="nombre" maxlength="120" autocomplete="name"></div>
+        <div><label for="contacto">Correo o teléfono</label><input id="contacto" maxlength="120" autocomplete="email"></div>
+      </div>
+      <div class="resumen" id="resumen">
+        <p>Elige un servicio y un horario para ver cuánto pagar.</p>
+      </div>
+      <div class="msg err hidden" id="error"></div>
+      <button class="cta" id="apartar" disabled>Apartar y pagar anticipo</button>
+    </section>
+  </div>
+
+  <div id="pago" class="hidden">
+    <section class="pago">
+      <div class="kicker">Paso final</div>
+      <h2 id="pago-titulo">Escanea para apartar tu cita</h2>
+      <p class="lede" style="margin:0 auto 18px" id="pago-detalle"></p>
+      <img id="qr" alt="Código QR de pago">
+      <p class="big" id="pago-monto"></p>
+      <p class="timer" id="timer"></p>
+      <p class="lede" style="margin:0 auto">Abre la app de tu banco, escanea el código y autoriza el pago. Esta pantalla se actualiza sola.</p>
+      <div class="msg info hidden" id="demo" style="margin-top:18px">Modo demo: los cobros son simulados. <button class="ghost" id="simular" type="button">Simular que ya pagué</button></div>
+    </section>
+  </div>
+
+  <div id="final" class="hidden">
+    <section class="pago">
+      <div class="kicker" id="final-kicker"></div>
+      <h1 id="final-titulo"></h1>
+      <p class="lede" style="margin:0 auto 24px" id="final-detalle"></p>
+      <button class="ghost" id="otra">Hacer otra reserva</button>
+    </section>
+  </div>
+
+  <footer><div id="contacto-negocio" style="margin-bottom:6px"></div>Guardamos tu nombre y tu contacto solo para gestionar tu cita. El pago se procesa por transferencia bancaria directa al negocio.</footer>
+</div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const chat = { mensajes: [], ocupado: false, propuesta: null, disponible: false };
+const estado = { pago: "anticipo", servicio: null, hora: null, detalle: null, codigo: null, timer: null, poll: null, vence: null };
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function guardar(k, v) { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch (_) {} }
+function leer(k) { try { return sessionStorage.getItem(k); } catch (_) { return null; } }
+function mostrarError(t) { const e = $("error"); e.textContent = t || ""; e.classList.toggle("hidden", !t); }
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  let data = null; try { data = await r.json(); } catch (_) {}
+  if (!r.ok) throw new Error((data && data.detail && (typeof data.detail === "string" ? data.detail : "Datos inválidos.")) || "Ocurrió un error.");
+  return data;
+}
+function fechaLocalISO(d) { const z = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()); }
+
+async function cargarNegocio() {
+  try {
+    const n = await api("/api/negocio");
+    $("negocio").textContent = n.nombre; document.title = n.titulo + " · " + n.nombre;
+    $("titulo").textContent = n.titulo; $("descripcion").textContent = n.descripcion; $("lbl-servicio").textContent = n.etiqueta_servicio;
+    const extra = [n.direccion, n.telefono].filter(Boolean).join(" · "); $("contacto-negocio").textContent = extra;
+    $("nombre").placeholder = "Nombre de " + n.etiqueta_cliente.toLowerCase();
+  } catch (_) {}
+}
+async function cargarServicios() {
+  const lista = await api("/api/servicios");
+  const cont = $("servicios"); cont.replaceChildren();
+  lista.forEach((s) => {
+    const b = el("button", "card"); b.type = "button";
+    b.append(el("b", "", s.nombre), el("small", "", s.duracion_min + " min · $" + s.precio));
+    b.addEventListener("click", () => { estado.servicio = s; estado.hora = null; estado.detalle = null; [...cont.children].forEach((c) => c.classList.remove("sel")); b.classList.add("sel"); cargarHorarios(); actualizar(); });
+    cont.append(b);
+  });
+}
+async function cargarHorarios() {
+  const cont = $("horarios"); cont.replaceChildren(); $("sinhorarios").classList.add("hidden");
+  if (!estado.servicio || !$("fecha").value) return;
+  try {
+    const d = await api("/api/disponibilidad?servicio_id=" + estado.servicio.id + "&fecha=" + $("fecha").value);
+    d.detalle.forEach((x) => {
+      const h = x.hora;
+      const b = el("button", "slot", h); b.type = "button";
+      if (x.descuento_pct) { b.append(el("small", "", "-" + x.descuento_pct + "%")); b.title = "Promoción: " + x.descuento_pct + "% de descuento"; }
+      b.addEventListener("click", () => { estado.hora = h; estado.detalle = x; [...cont.children].forEach((c) => c.classList.remove("sel")); b.classList.add("sel"); actualizar(); });
+      cont.append(b);
+    });
+    $("sinhorarios").classList.toggle("hidden", d.horarios.length > 0);
+  } catch (e) { mostrarError(e.message); }
+}
+function opcionesPago(x) {
+  const c = el("div", "pagos");
+  [["anticipo", "Solo el anticipo", x.anticipo, "El resto lo liquidas en el local."], ["total", "Pagar todo", x.precio, "Sin pendientes al llegar."]].forEach(([k, t, monto, nota]) => {
+    const b = el("button", "opc" + (estado.pago === k ? " sel" : "")); b.type = "button";
+    b.append(el("b", "", t), el("div", "big", "$" + monto), el("small", "", nota));
+    b.addEventListener("click", () => { estado.pago = k; actualizar(); });
+    c.append(b);
+  });
+  $("apartar").textContent = estado.pago === "total" ? "Apartar y pagar todo con CoDi" : "Apartar y pagar anticipo con CoDi";
+  return c;
+}
+function actualizar() {
+  const r = $("resumen"); r.replaceChildren();
+  const listo = estado.servicio && estado.hora;
+  if (!listo) { r.append(el("p", "", "Elige un servicio y un horario para ver cuánto pagar.")); }
+  else {
+    const p1 = el("p"); p1.append(el("strong", "", estado.servicio.nombre), document.createTextNode(" · " + $("fecha").value + " a las " + estado.hora));
+    const x = estado.detalle || { precio: estado.servicio.precio, anticipo: estado.servicio.anticipo, descuento_pct: 0 };
+    const p2 = el("p"); p2.append(document.createTextNode("Total del servicio: $" + x.precio + (x.descuento_pct ? " (promoción de " + x.descuento_pct + "% aplicada)" : "")));
+    r.append(p1, p2, opcionesPago(x));
+  }
+  $("apartar").disabled = !(listo && $("nombre").value.trim().length >= 2 && $("contacto").value.trim().length >= 3);
+}
+function mostrar(vista) { $("chat").classList.toggle("hidden", vista !== "reserva" || !chat.disponible); ["reserva", "pago", "final"].forEach((v) => $(v).classList.toggle("hidden", v !== vista)); window.scrollTo(0, 0); }
+function terminarSeguimiento() { clearInterval(estado.timer); clearInterval(estado.poll); estado.timer = estado.poll = null; }
+function pintarFinal(kicker, titulo, detalle, cls) {
+  terminarSeguimiento(); guardar("aparta_codigo", null);
+  $("final-kicker").textContent = kicker; $("final-kicker").className = "kicker " + (cls || "");
+  $("final-titulo").textContent = titulo; $("final-detalle").textContent = detalle; mostrar("final");
+}
+function fmtFecha(iso) { const [f, h] = iso.split("T"); return f + " a las " + h.slice(0, 5); }
+
+function reloj() {
+  if (!estado.vence) return;
+  const s = Math.max(0, Math.round((estado.vence - Date.now()) / 1000));
+  $("timer").textContent = "Vence en " + String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+}
+async function seguir() {
+  try {
+    const c = await api("/api/citas/" + estado.codigo);
+    if (c.estado === "CONFIRMADA") return pintarFinal("Cita confirmada", "Listo, estás apartado.", c.servicio + " · " + fmtFecha(c.inicio) + ". " + (c.pago === "total" ? "Pagado completo: $" + c.cobrado_ahora + ". No debes nada al llegar." : "Anticipo recibido: $" + c.cobrado_ahora + ". Pagas $" + c.saldo_local + " en el local.") + " Código: " + c.codigo, "ok");
+    if (c.estado === "EXPIRADA") return pintarFinal("Tiempo agotado", "El horario se liberó.", "No recibimos el pago a tiempo. Si ya pagaste, tu pago se está revisando; de lo contrario, elige otro horario.");
+    if (c.estado === "REVISION_MANUAL") return pintarFinal("En revisión", "Estamos revisando tu pago.", "Recibimos un pago que no coincide con el monto esperado. El negocio te contactará. Código: " + c.codigo);
+    if (["CANCELADA", "FALLIDA"].includes(c.estado)) return pintarFinal("Reserva cancelada", "Esta reserva ya no está activa.", "Puedes hacer una nueva.");
+  } catch (_) {}
+}
+function iniciarPago(c) {
+  estado.codigo = c.codigo; guardar("aparta_codigo", c.codigo);
+  $("pago-detalle").textContent = c.servicio + " · " + fmtFecha(c.inicio);
+  $("pago-monto").textContent = "$" + c.cobrado_ahora + " MXN" + (c.pago === "total" ? " · pago completo" : " · anticipo");
+  $("qr").src = c.qr_url + "?t=" + Date.now();
+  estado.vence = c.vence_en ? new Date(c.vence_en).getTime() : Date.now() + 600000;
+  reloj(); estado.timer = setInterval(reloj, 1000); estado.poll = setInterval(seguir, 2000);
+  mostrar("pago");
+}
+async function apartar() {
+  mostrarError(""); $("apartar").disabled = true;
+  try {
+    const c = await api("/api/citas", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ servicio_id: estado.servicio.id, inicio: $("fecha").value + "T" + estado.hora, nombre: $("nombre").value.trim(), contacto: $("contacto").value.trim(), canal: "qr", pago: estado.pago }),
+    });
+    iniciarPago(c);
+  } catch (e) { mostrarError(e.message); cargarHorarios(); estado.hora = null; actualizar(); }
+}
+
+function burbuja(cls, texto) { const b = el("div", "b " + cls, texto); $("hilo").append(b); $("hilo").scrollTop = $("hilo").scrollHeight; }
+function pintarPropuesta(p) {
+  const c = $("propuesta"); c.replaceChildren(); chat.propuesta = p; c.classList.toggle("hidden", !p);
+  if (!p) return;
+  const l1 = el("p"); l1.append(el("strong", "", p.servicio), document.createTextNode(" · " + p.inicio.slice(0, 10) + " a las " + p.inicio.slice(11, 16) + " · " + p.nombre));
+  const l2 = el("p", "", "Total $" + p.precio + (p.descuento_pct ? " (promoción " + p.descuento_pct + "%)" : "") + ". Elige cómo pagar por CoDi:");
+  const caja = el("div", "pagos");
+  [["anticipo", "Solo anticipo", p.anticipo, "El resto en el local"], ["total", "Pagar todo", p.precio, "Sin pendientes"]].forEach(([k, t, monto, nota]) => {
+    const b = el("button", "opc"); b.type = "button"; b.append(el("b", "", t), el("div", "big", "$" + monto), el("small", "", nota));
+    b.addEventListener("click", async () => {
+      caja.querySelectorAll("button").forEach((x) => (x.disabled = true)); mostrarError("");
+      try { iniciarPago(await api("/api/citas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ servicio_id: p.servicio_id, inicio: p.inicio, nombre: p.nombre, contacto: p.contacto, canal: "qr", pago: k }) })); }
+      catch (e) { burbuja("a", e.message); pintarPropuesta(null); }
+    });
+    caja.append(b);
+  });
+  c.append(l1, l2, caja);
+}
+async function enviarChat(ev) {
+  ev.preventDefault();
+  const t = $("chattxt").value.trim(); if (!t || chat.ocupado) return;
+  chat.ocupado = true; $("chattxt").value = ""; pintarPropuesta(null); burbuja("u", t);
+  chat.mensajes.push({ rol: "usuario", texto: t });
+  try {
+    const r = await api("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mensajes: chat.mensajes.slice(-12) }) });
+    burbuja("a", r.respuesta); chat.mensajes.push({ rol: "asistente", texto: r.respuesta }); pintarPropuesta(r.propuesta);
+  } catch (e) { burbuja("a", e.message); chat.mensajes.pop(); }
+  chat.ocupado = false;
+}
+async function iniciarChat() {
+  try { const e = await api("/api/chat/estado"); chat.disponible = e.disponible; $("chat").classList.toggle("hidden", !e.disponible); } catch (_) {}
+  $("chatform").addEventListener("submit", enviarChat);
+}
+async function reanudar() {
+  const cod = leer("aparta_codigo"); if (!cod) return;
+  try {
+    const c = await api("/api/citas/" + cod);
+    if (c.estado === "PENDIENTE_PAGO" && c.qr_url) iniciarPago(c); else guardar("aparta_codigo", null);
+  } catch (_) { guardar("aparta_codigo", null); }
+}
+
+(function init() {
+  const hoy = new Date(); $("fecha").min = fechaLocalISO(hoy); $("fecha").value = fechaLocalISO(new Date(hoy.getTime() + 86400000));
+  $("fecha").addEventListener("change", () => { estado.hora = null; cargarHorarios(); actualizar(); });
+  ["nombre", "contacto"].forEach((i) => $(i).addEventListener("input", actualizar));
+  $("apartar").addEventListener("click", apartar);
+  $("otra").addEventListener("click", () => { estado.hora = null; mostrar("reserva"); cargarHorarios(); actualizar(); });
+  fetch("/demo/estado").then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.demo) { $("demo").classList.remove("hidden"); $("simular").addEventListener("click", async () => { $("simular").disabled = true; try { await api("/demo/pagar/" + estado.codigo, { method: "POST" }); } catch (e) { mostrarError(e.message); } }); } }).catch(() => {});
+  iniciarChat(); cargarNegocio(); cargarServicios().then(reanudar).catch((e) => mostrarError(e.message));
+})();
+</script>
+</body>
+</html>

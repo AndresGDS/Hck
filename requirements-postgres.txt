@@ -1,0 +1,2 @@
+# Solo para producción / pruebas contra PostgreSQL (el modo demo y SQLite no lo necesitan)
+psycopg[binary]>=3.2
