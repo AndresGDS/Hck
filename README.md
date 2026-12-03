@@ -42,8 +42,8 @@ Principio: **la IA interpreta y redacta; el código calcula y cobra.** Ningún m
 
 - **Guardia anti-invención:** si el texto del modelo trae un número que no está en los resultados calculados (o, en las sugerencias, omite alguno), se descarta y se usa la plantilla o la tabla.
 - **Historial sintético:** para la demo no hay ventas reales, así que `python -m scripts.generar_historial` crea citas marcadas `sintetica=True`. El panel, las sugerencias y el asistente lo **declaran** ("basado en historial de ejemplo"), y esas citas no cuentan en los KPIs. Con ventas reales, el pronóstico las usa solas.
-- **Modelo local o en la nube (a elegir con `LLM_PROVIDER`):**
-  - `ollama` — modelo LOCAL con [Ollama](https://ollama.com): `ollama pull qwen2.5:7b-instruct`, luego `LLM_PROVIDER=ollama`. Sin claves y sin que los datos salgan de tu equipo. Los modelos chicos fallan más al llamar herramientas, pero las guardias (cifras, texto de confirmación fijo, solo lectura) hacen que un error degrade a "usa el formulario", no a un cobro o dato incorrecto. Si tu equipo es justo, prueba `qwen2.5:3b-instruct` (menos fiable) o sube `OLLAMA_TIMEOUT`.
+- **Modelo local o en la nube (a elegir con `LLM_PROVEEDOR`):**
+  - `ollama` — modelo LOCAL con [Ollama](https://ollama.com): `ollama pull qwen2.5:7b-instruct`, luego `LLM_PROVEEDOR=ollama`. Sin claves y sin que los datos salgan de tu equipo. Los modelos chicos fallan más al llamar herramientas, pero las guardias (cifras, texto de confirmación fijo, solo lectura) hacen que un error degrade a "usa el formulario", no a un cobro o dato incorrecto. Si tu equipo es justo, prueba `qwen2.5:3b-instruct` (menos fiable) o sube `OLLAMA_TIMEOUT`.
   - `gemini` — nube (Google) con `GEMINI_API_KEY`. Se envían a Google los mensajes del chat, las preguntas del dueño y los resultados de las consultas; **no** claves, CLABE ni datos de pago. Declararlo como componente de terceros.
   - `ninguno`/`auto` sin clave — la app funciona completa sin IA.
   - Cloud Run no alcanza un Ollama en tu laptop: para la demo en vivo córrelo en local, o expón Ollama con un túnel, o usa Gemini en la nube.
@@ -61,7 +61,7 @@ python -m scripts.demo          # http://127.0.0.1:8000  ·  panel: /panel  (tok
 ```
 
 Cobros SIMULADOS (botón «Simular que ya pagué»; el webhook sí viaja firmado y pasa por la verificación real), 600+ citas de
-ejemplo para el pronóstico y las sugerencias, y la IA que tengas configurada (`LLM_PROVIDER`). Sin IA configurada usa un
+ejemplo para el pronóstico y las sugerencias, y la IA que tengas configurada (`LLM_PROVEEDOR`). Sin IA configurada usa un
 asistente DE REGLAS (no es IA) solo para poder ver el chat. No se usa en producción: vive en `scripts/`, fuera de `app/`.
 
 Además trae un **Telegram simulado** en `/demo/telegram` (ya vinculado): es el mismo bot que el real, para probar «cobra $45 al
@@ -73,8 +73,7 @@ Además trae un **Telegram simulado** en `/demo/telegram` (ya vinculado): es el 
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-Copy-Item .env.example .env
-# Edita .env: PEY_API_KEY, PEY_WEBHOOK_SECRET y ADMIN_TOKEN
+# Crea .env en la raíz con: PEY_API_KEY, PEY_WEBHOOK_SECRET y ADMIN_TOKEN
 uvicorn app.main:app_produccion --factory --reload --port 8080
 ```
 
@@ -266,7 +265,7 @@ rastreo del pagador). La documentación de pey no enumera los datos no almacenab
 
 ## TODO y supuestos
 
-- **No se ha probado contra el API real**: aquí no hay credenciales. Lo probado: 31 pruebas con cliente falso y la
+- **No se ha probado contra el API real**: aquí no hay credenciales. Lo probado: 94 pruebas con cliente falso y la
   verificación REAL de firmas, en SQLite y en PostgreSQL 16, y un servidor en vivo con el cliente falso.
 - Se asume que `codiQrId` del webhook = `id` de `POST /codi/qr` (ambos son el IDC). Si no coincidiera, el webhook queda
   como `WEBHOOK_SIN_COBRO` en la bitácora y la consulta de respaldo confirma el pago igualmente.
@@ -277,7 +276,7 @@ rastreo del pagador). La documentación de pey no enumera los datos no almacenab
 - `numRef` = id de la cita (máx. 7 dígitos). El `numRef` del webhook se describe como "asignado por Banxico", así que no
   se usa para conciliar.
 - Reembolsos: el API revisado no expone un endpoint; los duplicados, tardíos y montos distintos quedan marcados para que el dueño devuelva.
-- Cobro por push implementado (`/codi/pn`) pero apagado por defecto (ver `.env.example`).
+- Cobro por push implementado (`/codi/pn`) pero apagado por defecto (activar con `PUSH_HABILITADO=true` en `.env`).
 - Pronóstico = promedio simple por (día, hora): línea base explicable. Un modelo (p. ej. XGBoost) solo se justifica con
   historial real; hay que compararlo contra esta línea base antes de adoptarlo.
 - Las promociones no se acumulan (gana el mayor descuento) y las citas ya reservadas conservan su precio si el dueño desactiva la promoción.
