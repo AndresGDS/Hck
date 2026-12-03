@@ -23,8 +23,10 @@ from app.ia.llm import LLMBase, crear_llm
 from app.models import Cita, Cobro, Evento, Promocion, Recurso, Servicio
 from app.pey import ClientePey, ClientePeyBase, ErrorFirma, ErrorPayload, ErrorPey
 from app.seed import sembrar_demo
-from app.servicios import agenda, negocio as negocio_svc, pagos, promociones
+from app.servicios import agenda, cobros_dueno, negocio as negocio_svc, pagos, promociones
 from app.tareas import iniciar_tareas
+from app.telegram import bot as tg_bot
+from app.telegram.cliente import ErrorTelegram, TelegramBase, TelegramCliente
 
 logger = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
@@ -49,9 +51,28 @@ def _pesos(cts: int) -> str:
     return f"{cts / 100:.2f}"
 
 
+def _cobro_anticipo(db: Session, cita: Cita) -> Optional[Cobro]:
+    return db.scalar(select(Cobro).where(Cobro.cita_id == cita.id, Cobro.tipo == "anticipo"))
+
+
+def _cobro_dict(c: Cobro) -> dict:
+    return {
+        "id": c.id,
+        "tipo": c.tipo,
+        "concepto": c.concepto,
+        "monto": _pesos(c.monto_cts),
+        "canal": c.canal,
+        "estado": c.estado,
+        "expira_en": _iso_utc(c.expira_en),
+        "pagado_en": _iso_utc(c.pagado_en),
+        "telefono": c.telefono,
+        "qr_url": f"/api/admin/cobros/{c.id}/qr.svg" if c.canal == "qr" and c.qr_string and c.estado == "pendiente" else None,
+    }
+
+
 def _cita_publica(db: Session, cita: Cita) -> dict:
     servicio = db.get(Servicio, cita.servicio_id)
-    cobro = db.scalar(select(Cobro).where(Cobro.cita_id == cita.id))
+    cobro = _cobro_anticipo(db, cita)
     ahora_cts = cobro.monto_cts if cobro else (cita.precio_cts if cita.pago_total else cita.anticipo_cts)
     return {
         "codigo": cita.codigo,
@@ -72,14 +93,20 @@ def _cita_publica(db: Session, cita: Cita) -> dict:
 
 def _cita_admin(db: Session, cita: Cita) -> dict:
     base = _cita_publica(db, cita)
-    cobro = db.scalar(select(Cobro).where(Cobro.cita_id == cita.id))
+    cobro = _cobro_anticipo(db, cita)
     recurso = db.get(Recurso, cita.recurso_id)
+    extras = db.scalars(select(Cobro).where(Cobro.cita_id == cita.id, Cobro.tipo != "anticipo").order_by(Cobro.id)).all()
+    saldo = cobros_dueno.saldo_cts(db, cita)
     base.update(
         {
             "cliente": cita.cliente_nombre,
             "contacto": cita.cliente_contacto,
             "recurso": recurso.nombre if recurso else "",
             "cobro_estado": cobro.estado if cobro else None,
+            "pagado": _pesos(cobros_dueno.pagado_cts(db, cita.id)),
+            "saldo_pendiente": _pesos(saldo),
+            "se_puede_cobrar": cita.estado in cobros_dueno.ESTADOS_COBRABLES,
+            "cobros_dueno": [_cobro_dict(c) for c in extras],
         }
     )
     return base
@@ -91,6 +118,7 @@ def crear_app(
     pey: Optional[ClientePeyBase] = None,
     session_factory: Optional[sessionmaker[Session]] = None,
     llm: Optional[LLMBase] = None,
+    telegram: Optional[TelegramBase] = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -111,6 +139,9 @@ def crear_app(
 
     if llm is None:
         llm = crear_llm(settings)
+    if telegram is None and settings.telegram_bot_token:
+        telegram = TelegramCliente(settings.telegram_bot_token)
+    bot = tg_bot.Bot(settings, pey, telegram, session_factory, llm) if telegram is not None else None
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -118,7 +149,17 @@ def crear_app(
         if settings.sembrar_demo:
             with session_factory() as db:
                 sembrar_demo(db)
-        tareas = iniciar_tareas(session_factory, settings, pey, llm) if settings.tareas_activas else []
+        if bot is not None and settings.tareas_activas:
+            try:  # webhook (Cloud Run) o polling: no pueden convivir
+                if settings.telegram_webhook_url and settings.telegram_webhook_secret:
+                    telegram.configurar_webhook(settings.telegram_webhook_url, settings.telegram_webhook_secret)
+                elif not settings.telegram_webhook_url:
+                    telegram.configurar_webhook("", "")
+                else:
+                    logger.error("TELEGRAM_WEBHOOK_URL requiere TELEGRAM_WEBHOOK_SECRET; no se registró el webhook.")
+            except ErrorTelegram as exc:
+                logger.warning("No se pudo configurar el webhook de Telegram: %s", exc)
+        tareas = iniciar_tareas(session_factory, settings, pey, llm, bot) if settings.tareas_activas else []
         try:
             yield
         finally:
@@ -130,6 +171,7 @@ def crear_app(
     app.state.pey = pey
     app.state.llm = llm
     app.state.session_factory = session_factory
+    app.state.bot = bot
 
     def get_db():
         db = session_factory()
@@ -164,6 +206,10 @@ def crear_app(
 
     @app.exception_handler(promociones.ErrorPromocion)
     async def _err_promo(_: Request, exc: promociones.ErrorPromocion):
+        return JSONResponse(status_code=exc.codigo_http, content={"detail": str(exc)})
+
+    @app.exception_handler(cobros_dueno.ErrorCobroDueno)
+    async def _err_cobro_dueno(_: Request, exc: cobros_dueno.ErrorCobroDueno):
         return JSONResponse(status_code=exc.codigo_http, content={"detail": str(exc)})
 
     @app.exception_handler(TransicionInvalida)
@@ -272,7 +318,7 @@ def crear_app(
     @app.get("/api/citas/{codigo}/qr.svg")
     def qr_svg(codigo: str, db: Session = Depends(get_db)):
         cita = _cita_por_codigo(db, codigo)
-        cobro = db.scalar(select(Cobro).where(Cobro.cita_id == cita.id))
+        cobro = _cobro_anticipo(db, cita)
         if cobro is None or not cobro.qr_string or cita.estado != EstadoCita.PENDIENTE_PAGO.value:
             raise HTTPException(404, "No hay un código de pago vigente para esta cita.")
         buf = io.BytesIO()
@@ -299,14 +345,35 @@ def crear_app(
             raise HTTPException(400, str(exc))
         return JSONResponse(status_code=200, content=resultado)
 
+    @app.post("/webhooks/telegram", include_in_schema=False)
+    async def webhook_telegram(request: Request):
+        secreto = request.headers.get("x-telegram-bot-api-secret-token", "")
+        if bot is None or not settings.telegram_webhook_secret or not hmac.compare_digest(secreto, settings.telegram_webhook_secret):
+            raise HTTPException(401, "No autorizado.")
+        try:
+            update = await request.json()
+        except ValueError:
+            raise HTTPException(400, "Cuerpo inválido.")
+        await run_in_threadpool(bot.manejar, update)  # nunca lanza: siempre 200 para que Telegram no reintente en bucle
+        return {"ok": True}
+
     # --------------------------------------------------------------- admin
     @app.get("/api/admin/resumen", dependencies=[Depends(exigir_admin)])
     def admin_resumen(db: Session = Depends(get_db)):
         por_estado = dict(db.execute(select(Cita.estado, func.count()).where(Cita.sintetica.is_(False)).group_by(Cita.estado)).all())
         ingresos = db.scalar(
-            select(func.coalesce(func.sum(Cobro.monto_cts), 0)).where(Cobro.estado == "pagado")
+            select(func.coalesce(func.sum(Cobro.monto_cts), 0)).where(Cobro.estado == "pagado", Cobro.tipo == "anticipo")
         )
-        return {"por_estado": por_estado, "anticipos_cobrados": _pesos(int(ingresos or 0))}
+        del_dueno = db.scalar(
+            select(func.coalesce(func.sum(Cobro.monto_cts), 0)).where(Cobro.estado == "pagado", Cobro.tipo != "anticipo")
+        )
+        return {
+            "por_estado": por_estado,
+            "anticipos_cobrados": _pesos(int(ingresos or 0)),
+            "saldos_y_extras_cobrados": _pesos(int(del_dueno or 0)),
+            "cobros_pausados": not settings.cobros_activos,
+            "tope_cobro": settings.cobro_dueno_max_pesos,
+        }
 
     @app.get("/api/admin/citas", dependencies=[Depends(exigir_admin)])
     def admin_citas(
@@ -351,6 +418,94 @@ def crear_app(
     def admin_cancelar(codigo: str, db: Session = Depends(get_db)):
         return _accion(db, codigo, Disparador.CANCELAR)
 
+    # ------------------------------------------- asistente de Telegram
+    def _usuario_bot() -> Optional[str]:
+        try:
+            return telegram.usuario() if telegram is not None else None
+        except ErrorTelegram:
+            return None
+
+    @app.get("/api/admin/telegram", dependencies=[Depends(exigir_admin)])
+    def admin_telegram(db: Session = Depends(get_db)):
+        return {
+            "disponible": bot is not None,
+            "vinculado": tg_bot.chat_vinculado(db) is not None,
+            "bot_usuario": _usuario_bot(),
+            "asistente": settings.asistente_nombre,
+            "modo": "webhook" if settings.telegram_webhook_url else "polling",
+        }
+
+    @app.post("/api/admin/telegram/codigo", dependencies=[Depends(exigir_admin)])
+    def admin_telegram_codigo(db: Session = Depends(get_db)):
+        if bot is None:
+            raise HTTPException(503, "Telegram no está configurado (falta TELEGRAM_BOT_TOKEN).")
+        codigo, expira = tg_bot.generar_codigo(db)
+        return {"codigo": codigo, "expira_en": _iso_utc(expira), "bot_usuario": _usuario_bot()}
+
+    @app.delete("/api/admin/telegram", dependencies=[Depends(exigir_admin)])
+    def admin_telegram_desvincular(db: Session = Depends(get_db)):
+        tg_bot.desvincular(db)
+        return {"vinculado": False}
+
+    # ------------------------------------------- cobros del dueño (saldo / extra)
+    class CobroDuenoIn(BaseModel):
+        tipo: str = Field(pattern="^(saldo|extra)$")
+        monto: Optional[float] = Field(default=None, gt=0, le=1_000_000, description="MXN. En «saldo» se omite para cobrar todo lo pendiente.")
+        concepto: str = Field(default="", max_length=60)
+        canal: str = Field(default="qr", pattern="^(qr|push)$")
+        telefono: Optional[str] = Field(default=None, max_length=20)
+
+    class CobroLibreIn(BaseModel):
+        monto: float = Field(gt=0, le=1_000_000, description="MXN")
+        concepto: str = Field(default="", max_length=60)
+        canal: str = Field(default="qr", pattern="^(qr|push)$")
+        telefono: Optional[str] = Field(default=None, max_length=20)
+
+    def _cobro_por_id(db: Session, cobro_id: int) -> Cobro:
+        c = db.get(Cobro, cobro_id)
+        if c is None or c.tipo == "anticipo":
+            raise HTTPException(404, "Cobro no encontrado.")
+        return c
+
+    @app.post("/api/admin/citas/{codigo}/cobros", status_code=201, dependencies=[Depends(exigir_admin)])
+    def admin_crear_cobro(codigo: str, cuerpo: CobroDuenoIn, db: Session = Depends(get_db)):
+        cita = _cita_por_codigo(db, codigo)
+        telefono = cuerpo.telefono
+        if cuerpo.canal == "push" and not telefono and cita.cliente_contacto.strip().isdigit() and len(cita.cliente_contacto.strip()) == 10:
+            telefono = cita.cliente_contacto.strip()
+        monto_cts = None if cuerpo.monto is None else int(round(cuerpo.monto * 100))
+        cobro = cobros_dueno.crear(db, pey, settings, cita, cuerpo.tipo, monto_cts, cuerpo.concepto, cuerpo.canal, telefono)
+        return _cobro_dict(cobro)
+
+    @app.post("/api/admin/cobros-libres", status_code=201, dependencies=[Depends(exigir_admin)])
+    def admin_crear_cobro_libre(cuerpo: CobroLibreIn, db: Session = Depends(get_db)):
+        cobro = cobros_dueno.crear_libre(
+            db, pey, settings, int(round(cuerpo.monto * 100)), cuerpo.concepto, cuerpo.canal, cuerpo.telefono, origen="panel"
+        )
+        return _cobro_dict(cobro)
+
+    @app.get("/api/admin/cobros-libres", dependencies=[Depends(exigir_admin)])
+    def admin_cobros_libres(db: Session = Depends(get_db)):
+        rows = db.scalars(select(Cobro).where(Cobro.tipo == "libre").order_by(Cobro.id.desc()).limit(15)).all()
+        return [_cobro_dict(c) for c in rows]
+
+    @app.get("/api/admin/cobros/{cobro_id}", dependencies=[Depends(exigir_admin)])
+    def admin_estado_cobro(cobro_id: int, db: Session = Depends(get_db)):
+        return _cobro_dict(_cobro_por_id(db, cobro_id))
+
+    @app.get("/api/admin/cobros/{cobro_id}/qr.svg", dependencies=[Depends(exigir_admin)])
+    def admin_qr_cobro(cobro_id: int, db: Session = Depends(get_db)):
+        c = _cobro_por_id(db, cobro_id)
+        if not c.qr_string or c.estado != "pendiente":
+            raise HTTPException(404, "No hay un código de pago vigente para este cobro.")
+        buf = io.BytesIO()
+        segno.make(c.qr_string, error="m").save(buf, kind="svg", scale=7, border=2, dark="#0c0c0d", light="#ffffff")
+        return Response(content=buf.getvalue(), media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/admin/cobros/{cobro_id}/cancelar", dependencies=[Depends(exigir_admin)])
+    def admin_cancelar_cobro(cobro_id: int, db: Session = Depends(get_db)):
+        return _cobro_dict(cobros_dueno.cancelar(db, _cobro_por_id(db, cobro_id)))
+
     # ------------------------------------------------- Mi negocio: giro, textos, horario, servicios, recursos
     class NegocioIn(BaseModel):
         nombre: Optional[str] = Field(default=None, max_length=80)
@@ -367,6 +522,7 @@ def crear_app(
         dias_abiertos: Optional[list[int]] = None
         slot_min: Optional[int] = None
         min_anticipacion_min: Optional[int] = None
+        cobros_pausados: Optional[bool] = None
 
     class PlantillaIn(BaseModel):
         giro: str

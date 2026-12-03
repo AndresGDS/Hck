@@ -33,6 +33,10 @@ class LimitePendientes(ErrorReserva):
     codigo_http = 429
 
 
+class ReservasPausadas(ErrorReserva):
+    codigo_http = 503
+
+
 @dataclass
 class ResultadoReserva:
     cita: Cita
@@ -193,6 +197,8 @@ def reservar(
     telefono: str | None = None,
     pago: str = "anticipo",
 ) -> ResultadoReserva:
+    if not settings.cobros_activos:
+        raise ReservasPausadas("Las reservas están en pausa por ahora. Intenta más tarde o llama al negocio.")
     servicio = db.get(Servicio, servicio_id)
     if servicio is None or not servicio.activo:
         raise DatoInvalido("Servicio no encontrado.")

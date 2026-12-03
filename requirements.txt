@@ -6,3 +6,4 @@ httpx>=0.27
 standardwebhooks>=1.0
 segno>=1.6
 pytest>=8.0
+tzdata>=2024.1

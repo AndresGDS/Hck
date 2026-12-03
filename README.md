@@ -64,6 +64,9 @@ Cobros SIMULADOS (botón «Simular que ya pagué»; el webhook sí viaja firmado
 ejemplo para el pronóstico y las sugerencias, y la IA que tengas configurada (`LLM_PROVIDER`). Sin IA configurada usa un
 asistente DE REGLAS (no es IA) solo para poder ver el chat. No se usa en producción: vive en `scripts/`, fuera de `app/`.
 
+Además trae un **Telegram simulado** en `/demo/telegram` (ya vinculado): es el mismo bot que el real, para probar «cobra $45 al
+5512345678», confirmar con los botones, ver el QR y simular el pago, sin crear nada en Telegram.
+
 ## Ejecutar en local (Windows PowerShell)
 
 ```powershell
@@ -125,6 +128,80 @@ ya aplicada) y la cita solo se confirma si el webhook trae **exactamente** ese m
 
 > Cambio de esquema: se agregó la columna `citas.pago_total`. La app usa `create_all` (sin migraciones): en tu base de demo
 > existente borra `aparta.db` (o `ALTER TABLE citas ADD COLUMN pago_total BOOLEAN DEFAULT FALSE`) antes de arrancar.
+
+## Cobros del dueño: saldo y extras
+
+Desde **Agenda y cobros**, cada cita confirmada tiene un botón **Cobrar**. Abre un diálogo donde eliges:
+
+- **Saldo pendiente**: lo que falta del precio (puedes cobrar una parte; nunca más que el saldo).
+- **Cobro extra**: un monto y un concepto libre (por ejemplo, «tinte adicional»). No reduce el saldo.
+- **Cómo cobrar**: QR en pantalla para que el cliente escanee, o solicitud al celular del cliente (push de CoDi).
+
+El panel pide **confirmar** (monto, a quién y por qué canal) antes de generar nada y muestra el estado en vivo hasta que se paga.
+
+Reglas de seguridad (las aplica el servidor, no la pantalla):
+
+- Solo con el token de administrador; el QR de estos cobros no es público.
+- **Tope por cobro** (`COBRO_DUENO_MAX_PESOS`, por omisión $5,000).
+- **Un solo cobro pendiente por cita**: lo garantiza la base de datos (índice único parcial), así que dos clics no cobran doble.
+- **Pausar cobros**: botón en el panel. Detiene reservas y cobros nuevos; los pagos en camino se siguen registrando.
+- Un pago con monto distinto queda en revisión; un segundo pago sobre el mismo cobro se marca como duplicado. Si el cliente paga un QR vencido o anulado, el dinero se registra igual.
+- El modelo de lenguaje nunca crea cobros: solo una acción explícita y confirmada del dueño.
+
+> Cambio de esquema (la app usa `create_all`, sin migraciones). En una base de demo basta con borrar `aparta.db`. En PostgreSQL:
+> ```sql
+> ALTER TABLE cobros ADD COLUMN tipo VARCHAR(10) NOT NULL DEFAULT 'anticipo';
+> ALTER TABLE cobros ADD COLUMN concepto VARCHAR(80) NOT NULL DEFAULT '';
+> ALTER TABLE cobros DROP CONSTRAINT cobros_cita_id_key;
+> CREATE INDEX ix_cobros_cita_id ON cobros (cita_id);
+> CREATE UNIQUE INDEX uq_cobro_anticipo_por_cita ON cobros (cita_id) WHERE tipo = 'anticipo';
+> CREATE UNIQUE INDEX uq_cobro_dueno_pendiente_por_cita ON cobros (cita_id) WHERE tipo <> 'anticipo' AND estado = 'pendiente';
+> ALTER TABLE negocio ADD COLUMN cobros_pausados BOOLEAN NOT NULL DEFAULT FALSE;
+> -- cobros libres (sin cita) y origen del cobro:
+> ALTER TABLE cobros ALTER COLUMN cita_id DROP NOT NULL;
+> ALTER TABLE cobros ADD COLUMN telefono VARCHAR(10);
+> ALTER TABLE cobros ADD COLUMN origen VARCHAR(10) NOT NULL DEFAULT 'panel';
+> CREATE UNIQUE INDEX uq_cobro_libre_pendiente_por_telefono ON cobros (telefono) WHERE tipo = 'libre' AND estado = 'pendiente' AND telefono IS NOT NULL;
+> ```
+> Las tablas `telegram_*` son nuevas y `create_all` las crea solas.
+
+### Cobro libre (sin cita)
+
+El botón **+ Cobro libre** cobra un monto a quien quieras, sin que tenga cita (una venta suelta): con QR para que escanee o con una
+solicitud push al celular (10 dígitos; acepta `+52`, espacios y guiones). Solo se permite un cobro libre pendiente por teléfono.
+
+## Asistente de Telegram (opcional)
+
+Un bot privado que (1) te avisa de citas confirmadas, pagos recibidos, cobros vencidos, pagos con monto raro, promociones sugeridas y un
+resumen de la agenda cada mañana, y (2) cobra por escrito. Los clientes siguen usando solo la página web.
+
+Cómo activarlo:
+
+1. En Telegram abre `@BotFather`, escribe `/newbot` y guarda el token. **No lo pegues en ningún chat ni lo subas a git.**
+2. Ponlo en `.env`: `TELEGRAM_BOT_TOKEN=...` (opcional: `ASISTENTE_NOMBRE=Aparta`) y reinicia.
+3. En el panel, **Asistente de Telegram → Vincular mi Telegram**; envía `/vincular CÓDIGO` a tu bot (el código sirve una vez y vence en 10 min).
+   Solo ese chat puede dar órdenes; a cualquier otra persona el bot no le responde.
+
+Qué le puedes escribir (con o sin el nombre del asistente al inicio):
+
+| Orden | Resultado |
+|---|---|
+| `cobra $45 al 5567485873` | solicitud push al celular (cobro libre) |
+| `cobra 45 por shampoo` | QR que el bot te manda como imagen (cobro libre) |
+| `cobra el saldo a María` | saldo pendiente de la cita de María |
+| `cobra 350 a María por el tinte` | cobro extra sobre su cita |
+| `qué hay hoy` · `pausar cobros` | agenda de hoy · detiene reservas y cobros nuevos |
+| `cuánto gané este mes` | consultas de solo lectura (requiere LLM) |
+
+**Siempre pide confirmación:** el bot responde «Se cobrarán $45.00 al 55 6748 5873 con solicitud push… ¿Confirmas?» con botones
+**Confirmar / Cancelar**. El botón sirve una sola vez, caduca (2 min por defecto) y una orden nueva cancela la anterior. Las órdenes de
+cobro se interpretan con reglas (no con el modelo de lenguaje) y se validan con el mismo servicio que el panel: tope por cobro, pausa,
+un cobro pendiente por cita o teléfono. Un teléfono con 11 dígitos se rechaza en lugar de adivinar.
+
+Modos de conexión: sin `TELEGRAM_WEBHOOK_URL` el bot consulta a Telegram (polling; ideal para tu computadora o una sola instancia). En
+Cloud Run usa webhook: `TELEGRAM_WEBHOOK_URL=https://TU-SERVICIO/webhooks/telegram` y `TELEGRAM_WEBHOOK_SECRET=<cadena larga aleatoria>`;
+los avisos corren como tarea de fondo, así que mantén al menos una instancia activa (`--min-instances 1`). Las notas de voz son el
+siguiente paso; por ahora el bot pide el texto.
 
 ## Recibir el webhook (probar en local)
 

@@ -146,3 +146,67 @@ def reservar_api(client, *, servicio_id=1, inicio=None, nombre="Cliente Prueba",
         "/api/citas",
         json={"servicio_id": servicio_id, "inicio": inicio or horario(), "nombre": nombre, "contacto": contacto, **extra},
     )
+
+
+# ------------------------------------------------------------------ Telegram simulado (solo pruebas)
+from app.telegram.cliente import TelegramBase  # noqa: E402
+
+
+class TelegramFalso(TelegramBase):
+    def __init__(self) -> None:
+        self.mensajes: list[dict] = []
+        self.fotos: list[dict] = []
+        self.sin_botones: list[int] = []
+        self.callbacks: list[str] = []
+        self.webhook: tuple | None = None
+        self.falla = False
+        self._n = 0
+
+    def usuario(self):
+        return "aparta_prueba_bot"
+
+    def enviar(self, chat_id, texto, botones=None):
+        if self.falla:
+            from app.telegram.cliente import ErrorTelegram
+            raise ErrorTelegram("sin red")
+        self._n += 1
+        self.mensajes.append({"chat": str(chat_id), "texto": texto, "botones": botones, "id": self._n})
+        return self._n
+
+    def enviar_foto(self, chat_id, png, pie=""):
+        self._n += 1
+        self.fotos.append({"chat": str(chat_id), "png": png, "pie": pie})
+        return self._n
+
+    def quitar_botones(self, chat_id, message_id):
+        self.sin_botones.append(message_id)
+
+    def responder_callback(self, callback_id, texto=""):
+        self.callbacks.append(callback_id)
+
+    def actualizaciones(self, offset, espera_seg=20):
+        return []
+
+    def configurar_webhook(self, url, secreto):
+        self.webhook = (url, secreto)
+
+    @property
+    def ultimo(self) -> str:
+        return self.mensajes[-1]["texto"] if self.mensajes else ""
+
+
+@pytest.fixture()
+def tg():
+    return TelegramFalso()
+
+
+@pytest.fixture()
+def app_tg(settings, factory, pey, tg):
+    settings.asistente_nombre = "Aparta"
+    return crear_app(settings=settings, pey=pey, session_factory=factory, telegram=tg)
+
+
+@pytest.fixture()
+def cl(app_tg):
+    with TestClient(app_tg) as c:
+        yield c

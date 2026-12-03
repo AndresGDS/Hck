@@ -35,6 +35,10 @@ class Settings(BaseSettings):
 
     # Panel del dueño
     admin_token: str = ""
+    # Cobros que genera el dueño (saldo o extra)
+    cobro_dueno_max_pesos: int = Field(default=5000, ge=1)  # tope por cobro
+    cobro_dueno_expira_seg: int = Field(default=900, ge=360)
+    cobros_activos: bool = True  # False = interruptor de emergencia (se edita en el panel)
 
     # Reglas de reserva
     hold_seconds: int = Field(default=600, ge=360)  # pey exige expiración mínima de 360 s
@@ -52,6 +56,15 @@ class Settings(BaseSettings):
     intervalo_reconciliacion_seg: int = Field(default=10, ge=2)
     intervalo_expiracion_seg: int = Field(default=15, ge=2)
     espera_extra_si_pey_falla_seg: int = Field(default=300, ge=0)
+
+    # Asistente de Telegram del dueño (opcional). El token SOLO por variable de entorno.
+    telegram_bot_token: str = ""
+    telegram_webhook_url: str = ""  # si se define, Telegram llama a esta URL (Cloud Run); si no, el bot consulta por polling
+    telegram_webhook_secret: str = ""
+    asistente_nombre: str = "Aparta"  # nombre con el que puedes llamarlo ("Aparta, cobra $45 al ...")
+    telegram_resumen_hora: str = Field(default="08:00", pattern=r"^\d{2}:\d{2}$")
+    telegram_propuesta_vigencia_seg: int = Field(default=120, ge=30, le=900)
+    intervalo_avisos_seg: int = Field(default=5, ge=2)
 
     # Promociones sugeridas (siempre las acepta o rechaza el dueño)
     promo_descuento_max_pct: int = Field(default=20, ge=5, le=50)

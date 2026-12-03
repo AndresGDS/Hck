@@ -12,6 +12,7 @@ from sqlalchemy import (
     Text,
     Time,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -41,6 +42,7 @@ class Negocio(Base):
     dias_abiertos: Mapped[str] = mapped_column(String(20))
     slot_min: Mapped[int] = mapped_column(Integer)
     min_anticipacion_min: Mapped[int] = mapped_column(Integer)
+    cobros_pausados: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # interruptor de emergencia
     actualizado_en: Mapped[datetime] = mapped_column(DateTime, default=ahora_utc)
 
 
@@ -118,7 +120,13 @@ class Ocupacion(Base):
 class Cobro(Base):
     __tablename__ = "cobros"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    cita_id: Mapped[int] = mapped_column(ForeignKey("citas.id"), unique=True)  # un anticipo por cita
+    cita_id: Mapped[Optional[int]] = mapped_column(ForeignKey("citas.id"), index=True, nullable=True)  # None = cobro libre
+    # anticipo: el que paga el cliente al reservar (uno por cita). saldo y extra: los genera el dueño después sobre una cita.
+    # libre: el dueño cobra un monto a alguien, sin cita (venta suelta).
+    tipo: Mapped[str] = mapped_column(String(10), default="anticipo", server_default="anticipo")
+    telefono: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)  # push de un cobro libre
+    origen: Mapped[str] = mapped_column(String(10), default="panel", server_default="panel")  # panel | telegram
+    concepto: Mapped[str] = mapped_column(String(80), default="", server_default="")
     canal: Mapped[str] = mapped_column(String(8))  # qr | push
     monto_cts: Mapped[int] = mapped_column(Integer)
     num_ref: Mapped[str] = mapped_column(String(7))
@@ -163,3 +171,60 @@ class Evento(Base):
 
 
 Index("ix_cobros_estado_expira", Cobro.estado, Cobro.expira_en)
+
+# Un solo anticipo por cita y, a la vez, un solo cobro del dueño pendiente por cita (lo decide la base de datos).
+Index("uq_cobro_anticipo_por_cita", Cobro.cita_id, unique=True,
+      sqlite_where=text("tipo = 'anticipo'"), postgresql_where=text("tipo = 'anticipo'"))
+Index("uq_cobro_dueno_pendiente_por_cita", Cobro.cita_id, unique=True,
+      sqlite_where=text("tipo <> 'anticipo' AND estado = 'pendiente'"),
+      postgresql_where=text("tipo <> 'anticipo' AND estado = 'pendiente'"))
+# Un cobro libre por push no puede duplicarse mientras el anterior al mismo teléfono siga pendiente.
+Index("uq_cobro_libre_pendiente_por_telefono", Cobro.telefono, unique=True,
+      sqlite_where=text("tipo = 'libre' AND estado = 'pendiente' AND telefono IS NOT NULL"),
+      postgresql_where=text("tipo = 'libre' AND estado = 'pendiente' AND telefono IS NOT NULL"))
+
+
+# ------------------------------------------------------------------ asistente de Telegram del dueño
+class TelegramChat(Base):
+    """El chat vinculado del dueño. Solo este chat puede dar órdenes al bot."""
+
+    __tablename__ = "telegram_chats"
+    chat_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    vinculado_en: Mapped[datetime] = mapped_column(DateTime, default=ahora_utc)
+
+
+class TelegramCodigo(Base):
+    """Código de un solo uso generado en el panel para vincular el chat."""
+
+    __tablename__ = "telegram_codigos"
+    codigo: Mapped[str] = mapped_column(String(12), primary_key=True)
+    expira_en: Mapped[datetime] = mapped_column(DateTime)
+
+
+class TelegramPropuesta(Base):
+    """Un cobro propuesto por el bot que espera la confirmación explícita del dueño (botón Confirmar)."""
+
+    __tablename__ = "telegram_propuestas"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    chat_id: Mapped[str] = mapped_column(String(32), index=True)
+    datos: Mapped[str] = mapped_column(Text)  # JSON: tipo, cita, monto_cts, concepto, canal, telefono
+    resumen: Mapped[str] = mapped_column(Text)
+    estado: Mapped[str] = mapped_column(String(12), default="pendiente", index=True)  # pendiente|confirmada|cancelada|expirada
+    creada_en: Mapped[datetime] = mapped_column(DateTime, default=ahora_utc)
+
+
+class TelegramEstado(Base):
+    """Una fila (id=1): hasta qué evento ya se avisó y el último update de Telegram procesado."""
+
+    __tablename__ = "telegram_estado"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ultimo_evento_id: Mapped[int] = mapped_column(Integer, default=0)
+    ultimo_update_id: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class TelegramAviso(Base):
+    """Avisos únicos (resumen diario, promociones) para no repetirlos."""
+
+    __tablename__ = "telegram_avisos"
+    clave: Mapped[str] = mapped_column(String(60), primary_key=True)
+    enviado_en: Mapped[datetime] = mapped_column(DateTime, default=ahora_utc)

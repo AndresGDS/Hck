@@ -77,6 +77,16 @@
   .asist form{display:flex;gap:8px;margin-bottom:10px} .asist form input{flex:1}
   .asist .resp{font-size:14px;margin:6px 0 10px;background:var(--mint);color:#24523f;border-radius:14px;padding:10px 14px}
   .asist table{margin-bottom:12px} .asist h3{margin:12px 0 4px;font-size:14px;font-weight:800}
+  dialog{border:0;border-radius:24px;padding:22px;box-shadow:0 20px 60px rgba(80,60,90,.25);max-width:420px;width:calc(100% - 32px);color:var(--ink);background:#fff}
+  dialog::backdrop{background:rgba(60,50,80,.35)}
+  dialog h2{margin-bottom:4px} dialog .row{margin:10px 0} dialog label{display:block;color:var(--muted);font-size:12px;font-weight:700;margin-bottom:3px}
+  dialog input,dialog select{width:100%;box-sizing:border-box}
+  .seg{display:flex;gap:6px} .seg button{flex:1;background:#f6f1fb;color:var(--muted)} .seg button.on{background:var(--lav);color:var(--lav-d)}
+  .resumen{background:var(--sun);color:var(--sun-d);border-radius:14px;padding:10px 14px;font-size:14px;font-weight:700;margin:10px 0}
+  .qrbox{text-align:center} .qrbox img{width:250px;max-width:100%;border-radius:16px;border:2px solid var(--line)}
+  .estado-pago{font-weight:800;margin:8px 0} .estado-pago.pagado{color:var(--mint-d)}
+  .pausa.hidden{display:none}
+  .pausa{background:var(--rose);color:var(--rose-d);border-radius:16px;padding:10px 16px;font-weight:700;margin-bottom:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -91,16 +101,21 @@
   <div id="app" class="hidden">
     <div class="top">
       <div><div class="kicker">Panel del negocio</div><h1>Agenda y cobros</h1></div>
-      <div class="muted" id="actualizado"></div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="muted" id="actualizado"></span><button id="pausar" class="no" title="Detiene cobros y reservas nuevas. Los pagos en camino se siguen registrando.">Pausar cobros</button></div>
     </div>
+    <div id="pausa" class="pausa hidden">Cobros en pausa: no se aceptan reservas ni cobros nuevos. <button id="reanudar" class="ok">Reanudar</button></div>
     <div class="tabs"><button id="tab-agenda" class="on">Agenda y cobros</button><button id="tab-negocio">Mi negocio</button></div>
     <div id="vista-agenda">
     <div class="kpis" id="kpis"></div>
     <div class="cols">
-      <div class="box"><h2>Citas próximas</h2>
+      <div class="box"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px"><h2 style="margin:0">Citas próximas</h2><button id="cobro-libre" class="ok" title="Cobra un monto a alguien, sin que tenga cita">+ Cobro libre</button></div>
         <table><thead><tr><th>Horario</th><th>Cliente</th><th>Servicio</th><th>Estado</th><th>Cobro CoDi</th><th></th></tr></thead><tbody id="citas"></tbody></table>
       </div>
       <div style="display:grid;gap:18px;align-content:start">
+        <div class="box"><h2>Asistente de Telegram</h2>
+          <div class="muted" id="tg-estado" style="font-size:13px">Cargando…</div>
+          <div class="resumen hidden" id="tg-codigo"></div>
+          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button id="tg-vincular" class="ok hidden">Vincular mi Telegram</button><button id="tg-quitar" class="no hidden">Desvincular</button></div></div>
         <div class="box"><h2>Sugerencias de promoción</h2>
           <p class="muted" style="margin:0 0 10px;font-size:13px">El sistema solo sugiere. Las reservas siguen funcionando sin tu aprobación; un descuento se aplica únicamente si lo aceptas.</p>
           <div id="promos"></div><button id="generar">Generar sugerencias</button> <span class="muted" id="promo-aviso"></span></div>
@@ -176,6 +191,28 @@
     </div>
   </div>
 </div>
+<dialog id="dlg-cobro">
+  <h2 id="dc-titulo">Cobrar</h2>
+  <div class="muted" id="dc-sub" style="font-size:13px"></div>
+  <div id="dc-form">
+    <div class="row"><div class="seg" id="dc-tipo"><button type="button" data-t="saldo" class="on">Saldo pendiente</button><button type="button" data-t="extra">Cobro extra</button></div></div>
+    <div class="row"><label for="dc-monto">Monto (MXN)</label><input id="dc-monto" type="number" min="1" step="0.5"></div>
+    <div class="row" id="dc-concepto-row"><label for="dc-concepto">Concepto</label><input id="dc-concepto" maxlength="60" placeholder="Ej. tinte adicional"></div>
+    <div class="row"><label for="dc-canal">Cómo cobrar</label><select id="dc-canal"><option value="qr">Mostrar QR (el cliente escanea)</option><option value="push">Enviar al celular del cliente</option></select></div>
+    <div class="row hidden" id="dc-tel-row"><label for="dc-tel">Celular del cliente (10 dígitos)</label><input id="dc-tel" inputmode="numeric" maxlength="10"></div>
+    <div class="resumen hidden" id="dc-resumen"></div>
+    <div class="err" id="dc-err"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button type="button" id="dc-cerrar">Cerrar</button><button type="button" id="dc-ir" class="ok">Revisar cobro</button></div>
+  </div>
+  <div id="dc-espera" class="qrbox hidden">
+    <img id="dc-qr" alt="QR de cobro CoDi" class="hidden">
+    <div id="dc-push" class="muted hidden">Se envió la solicitud al celular del cliente. Pídele que la autorice en su banco.</div>
+    <div class="estado-pago" id="dc-estado">Esperando el pago…</div>
+    <div class="muted" id="dc-vence" style="font-size:12px"></div>
+    <div class="msg hidden" id="dc-demo" style="margin-top:8px;font-size:13px;color:var(--sun-d)">Modo demo: <button type="button" id="dc-simular" class="ok">Simular que el cliente pagó</button></div>
+    <div style="display:flex;gap:8px;justify-content:center;margin-top:12px"><button type="button" id="dc-anular" class="no">Anular cobro</button><button type="button" id="dc-cerrar2">Cerrar</button></div>
+  </div>
+</dialog>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -196,7 +233,7 @@ function horaTs(iso) { return new Date(iso).toLocaleTimeString("es-MX", { hour: 
 function pintarKpis(r) {
   const c = $("kpis"); c.replaceChildren();
   const add = (v, t) => { const k = el("div", "kpi"); k.append(el("b", "", v), el("span", "", t)); c.append(k); };
-  add("$" + r.anticipos_cobrados, "Cobrado por CoDi");
+  add("$" + (parseFloat(r.anticipos_cobrados) + parseFloat(r.saldos_y_extras_cobrados)).toFixed(2), "Cobrado por CoDi");
   add(String(r.por_estado.CONFIRMADA || 0), "Confirmadas");
   add(String(r.por_estado.PENDIENTE_PAGO || 0), "Esperando pago");
   add(String((r.por_estado.EXPIRADA || 0)), "Expiradas");
@@ -215,9 +252,10 @@ function pintarCitas(lista) {
     tr.addEventListener("click", () => { seleccion = c.codigo; cargarDetalle(c); pintarCitas(lista); });
     const estadoTd = el("td"); estadoTd.append(el("span", "badge b-" + c.estado, c.estado.replace("_", " ")));
     const acc = el("td");
+    if (c.se_puede_cobrar) { const pend = (c.cobros_dueno || []).some((x) => x.estado === "pendiente"); const bc = el("button", "ok", pend ? "Ver cobro" : (parseFloat(c.saldo_pendiente) > 0 ? "Cobrar" : "Cobro extra")); bc.addEventListener("click", (ev) => { ev.stopPropagation(); abrirCobro(c); }); acc.append(bc, document.createTextNode(" ")); }
     if (c.estado === "CONFIRMADA") { acc.append(accion(c, "completar", "Completar"), document.createTextNode(" "), accion(c, "no-show", "No llegó"), document.createTextNode(" "), accion(c, "cancelar", "Cancelar")); }
     else if (c.estado === "PENDIENTE_PAGO") { acc.append(accion(c, "cancelar", "Cancelar")); }
-    tr.append(el("td", "", hora(c.inicio)), el("td", "", c.cliente), el("td", "", c.servicio), estadoTd, el("td", "", "$" + c.cobrado_ahora + (c.pago === "total" ? " · total" : " · anticipo")), acc);
+    tr.append(el("td", "", hora(c.inicio)), el("td", "", c.cliente), el("td", "", c.servicio), estadoTd, el("td", "", "$" + c.cobrado_ahora + (c.pago === "total" ? " · total" : " · anticipo") + (c.se_puede_cobrar && parseFloat(c.saldo_pendiente) > 0 ? " · saldo $" + c.saldo_pendiente : "")), acc);
     tb.append(tr);
   });
 }
@@ -296,10 +334,26 @@ $("asistform").addEventListener("submit", async (ev) => {
 async function refrescar() {
   try {
     const [r, citas, rec] = await Promise.all([api("/api/admin/resumen"), api("/api/admin/citas"), api("/api/admin/eventos")]);
-    pintarKpis(r); pintarCitas(citas); pintarLog($("reciente"), rec, true);
+    $("pausa").classList.toggle("hidden", !r.cobros_pausados); $("pausar").classList.toggle("hidden", !!r.cobros_pausados); pintarKpis(r); pintarCitas(citas); pintarLog($("reciente"), rec, true);
     if (seleccion) { const c = citas.find((x) => x.codigo === seleccion); if (c) cargarDetalle(c); }
+    cargarTelegram().catch(() => {});
     $("actualizado").textContent = "Actualizado " + new Date().toLocaleTimeString("es-MX");
   } catch (e) { if (e.auth) salir(e.message); }
+}
+let TG = null;
+async function cargarTelegram() {
+  TG = await api("/api/admin/telegram");
+  const est = $("tg-estado"), bv = $("tg-vincular"), bq = $("tg-quitar");
+  bv.classList.add("hidden"); bq.classList.add("hidden");
+  if (!TG.disponible) { est.textContent = "Aún no está configurado. Crea un bot con @BotFather en Telegram y pon su token en tu .env como TELEGRAM_BOT_TOKEN; luego reinicia el servidor."; $("tg-codigo").classList.add("hidden"); return; }
+  if (TG.vinculado) { est.textContent = "Vinculado ✓. Te aviso aquí de citas y pagos. Prueba escribirle: «" + TG.asistente + ", cobra $45 al 5512345678» (antes de cobrar te pide confirmar)."; $("tg-codigo").classList.add("hidden"); bq.classList.remove("hidden"); return; }
+  est.textContent = "Recibe avisos de citas y pagos, y cobra desde el chat (por escrito, con confirmación). Vincúlalo una vez."; bv.classList.remove("hidden");
+}
+async function vincularTelegram() {
+  try {
+    const r = await api("/api/admin/telegram/codigo", "POST"); const c = $("tg-codigo"); c.classList.remove("hidden");
+    c.textContent = "En Telegram abre " + (r.bot_usuario ? "@" + r.bot_usuario : "tu bot") + " y envíale:  /vincular " + r.codigo + "   (vence en 10 minutos, sirve una sola vez)";
+  } catch (e) { alert(e.message); }
 }
 function salir(msg) { clearInterval(timer); guardar(""); TOKEN = ""; $("app").classList.add("hidden"); $("login").classList.remove("hidden"); $("loginerr").textContent = msg || ""; }
 async function entrar() {
@@ -359,6 +413,100 @@ async function cargarRecursos() {
     g.style.flex = t.style.flex = "none"; f.append(i, g, t); c.append(f);
   });
 }
+/* ---- cobro del dueño: saldo o extra, con confirmación explícita ---- */
+let CB = { cita: null, tipo: "saldo", cobro: null, paso: 0, sondeo: null, urlQr: null };
+function dcMostrar(espera) { $("dc-form").classList.toggle("hidden", espera); $("dc-espera").classList.toggle("hidden", !espera); }
+function dcTipo(t) {
+  CB.tipo = t; document.querySelectorAll("#dc-tipo button").forEach((b) => b.classList.toggle("on", b.dataset.t === t));
+  $("dc-concepto-row").classList.toggle("hidden", t === "saldo");
+  $("dc-monto").value = t === "saldo" ? CB.cita.saldo_pendiente : ""; $("dc-monto").max = t === "saldo" ? CB.cita.saldo_pendiente : "";
+  CB.paso = 0; $("dc-resumen").classList.add("hidden"); $("dc-ir").textContent = "Revisar cobro";
+}
+function dcCanal() { $("dc-tel-row").classList.toggle("hidden", $("dc-canal").value !== "push"); }
+function dcDetener() { if (CB.sondeo) { clearInterval(CB.sondeo); CB.sondeo = null; } if (CB.urlQr) { URL.revokeObjectURL(CB.urlQr); CB.urlQr = null; } }
+function abrirLibre() {
+  dcDetener(); $("dc-demo").classList.add("hidden"); CB.cita = null; CB.cobro = null; CB.paso = 0; CB.tipo = "libre"; $("dc-err").textContent = "";
+  $("dc-titulo").textContent = "Cobro libre"; $("dc-sub").textContent = "Cobra un monto a quien quieras, sin que tenga una cita.";
+  $("dc-tipo").classList.add("hidden"); $("dc-concepto-row").classList.remove("hidden"); $("dc-concepto").value = ""; $("dc-concepto").placeholder = "Ej. shampoo, corte sin cita";
+  $("dc-monto").value = ""; $("dc-monto").removeAttribute("max"); $("dc-canal").value = "qr"; $("dc-tel").value = ""; dcCanal();
+  $("dc-resumen").classList.add("hidden"); $("dc-ir").classList.remove("hidden"); $("dc-ir").textContent = "Revisar cobro"; dcMostrar(false);
+  if (!$("dlg-cobro").open) $("dlg-cobro").showModal();
+}
+function abrirCobro(c) {
+  $("dc-tipo").classList.remove("hidden"); $("dc-concepto").placeholder = "Ej. tinte adicional";
+  dcDetener(); $("dc-demo").classList.add("hidden"); CB.cita = c; CB.cobro = null; CB.paso = 0; $("dc-err").textContent = "";
+  $("dc-titulo").textContent = "Cobrar a " + c.cliente;
+  $("dc-sub").textContent = c.servicio + " · pagado $" + c.pagado + " · saldo $" + c.saldo_pendiente;
+  const pend = (c.cobros_dueno || []).find((x) => x.estado === "pendiente");
+  if (pend) { CB.cobro = pend; dcEspera(); $("dc-ir").classList.add("hidden"); if (!$("dlg-cobro").open) $("dlg-cobro").showModal(); return; }
+  $("dc-ir").classList.remove("hidden");
+  const haySaldo = parseFloat(c.saldo_pendiente) > 0;
+  document.querySelector('#dc-tipo button[data-t="saldo"]').classList.toggle("hidden", !haySaldo);
+  $("dc-canal").value = "qr"; dcCanal(); $("dc-tel").value = /^\d{10}$/.test(c.contacto) ? c.contacto : "";
+  dcMostrar(false); dcTipo(haySaldo ? "saldo" : "extra");
+  if (!$("dlg-cobro").open) $("dlg-cobro").showModal();
+}
+async function dcEspera() {
+  const k = CB.cobro; dcMostrar(true);
+  $("dc-estado").textContent = "Esperando el pago de $" + k.monto + "…"; $("dc-estado").className = "estado-pago";
+  $("dc-vence").textContent = k.expira_en ? "Vence a las " + new Date(k.expira_en).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" }) : "";
+  $("dc-push").classList.toggle("hidden", k.canal !== "push"); const img = $("dc-qr"); img.classList.add("hidden");
+  $("dc-anular").classList.remove("hidden");
+  if (k.canal === "qr" && k.qr_url) {
+    try { const r = await fetch(k.qr_url, { headers: { "X-Admin-Token": TOKEN } }); if (r.ok) { CB.urlQr = URL.createObjectURL(await r.blob()); img.src = CB.urlQr; img.classList.remove("hidden"); } } catch (_) {}
+  }
+  CB.sondeo = setInterval(dcSondear, 2000);
+  fetch("/demo/estado").then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.demo && k.canal === "qr") $("dc-demo").classList.remove("hidden"); }).catch(() => {});
+}
+async function dcSondear() {
+  try {
+    const k = await api("/api/admin/cobros/" + CB.cobro.id); CB.cobro = k;
+    if (k.estado === "pagado") { dcDetener(); $("dc-estado").textContent = "✓ ¡Pagado! $" + k.monto; $("dc-estado").className = "estado-pago pagado"; $("dc-qr").classList.add("hidden"); $("dc-anular").classList.add("hidden"); refrescar(); }
+    else if (k.estado !== "pendiente") { dcDetener(); $("dc-estado").textContent = k.estado === "expirado" ? "El cobro venció sin pago." : "Cobro " + k.estado.replace("_", " ") + (k.estado === "monto_distinto" ? ": el monto recibido no coincide, revísalo." : "."); $("dc-qr").classList.add("hidden"); $("dc-anular").classList.add("hidden"); refrescar(); }
+  } catch (e) { if (e.auth) { dcDetener(); $("dlg-cobro").close(); salir(e.message); } }
+}
+function dcCerrar() { dcDetener(); $("dlg-cobro").close(); refrescar(); }
+async function dcContinuar() {
+  $("dc-err").textContent = "";
+  const monto = parseFloat($("dc-monto").value), concepto = $("dc-concepto").value.trim();
+  if (!(monto > 0)) { $("dc-err").textContent = "Escribe un monto válido."; return; }
+  if (CB.tipo === "extra" && concepto.length < 3) { $("dc-err").textContent = "Describe el cobro extra."; return; }
+  if (CB.tipo === "saldo" && monto > parseFloat(CB.cita.saldo_pendiente)) { $("dc-err").textContent = "No puede ser mayor al saldo ($" + CB.cita.saldo_pendiente + ")."; return; }
+  const canal = $("dc-canal").value; if (canal === "push" && $("dc-tel").value.replace(/\D/g, "").length < 10) { $("dc-err").textContent = "Escribe el celular de 10 dígitos."; return; }
+  if (CB.paso === 0) {
+    const r = $("dc-resumen"); r.textContent = CB.tipo === "libre"
+      ? "Se cobrarán $" + monto.toFixed(2) + (concepto ? " por «" + concepto + "»" : "") + (canal === "push" ? " al celular " + $("dc-tel").value.trim() + " (le llegará la solicitud a su banco)" : " con QR") + ". ¿Confirmas?"
+      : "Se cobrarán $" + monto.toFixed(2) + " a " + CB.cita.cliente + (CB.tipo === "extra" ? " por «" + concepto + "»" : " (saldo)") + (canal === "push" ? " al celular " + $("dc-tel").value.trim() : " con QR") + ". ¿Confirmas?";
+    r.classList.remove("hidden"); $("dc-ir").textContent = "Confirmar y cobrar"; CB.paso = 1; return;
+  }
+  $("dc-ir").disabled = true;
+  try {
+    const cuerpo = { tipo: CB.tipo, monto, concepto, canal }; if (canal === "push") cuerpo.telefono = $("dc-tel").value.trim();
+    if (CB.tipo === "libre") delete cuerpo.tipo;
+    CB.cobro = await api(CB.tipo === "libre" ? "/api/admin/cobros-libres" : "/api/admin/citas/" + CB.cita.codigo + "/cobros", "POST", cuerpo); $("dc-ir").classList.add("hidden"); dcEspera(); refrescar();
+  } catch (e) { if (e.auth) { salir(e.message); } else { $("dc-err").textContent = e.message; CB.paso = 0; $("dc-ir").textContent = "Revisar cobro"; $("dc-resumen").classList.add("hidden"); } }
+  finally { $("dc-ir").disabled = false; }
+}
+document.querySelectorAll("#dc-tipo button").forEach((b) => b.addEventListener("click", () => dcTipo(b.dataset.t)));
+["dc-monto", "dc-concepto", "dc-canal", "dc-tel"].forEach((i) => $(i).addEventListener("input", () => { CB.paso = 0; $("dc-resumen").classList.add("hidden"); $("dc-ir").textContent = "Revisar cobro"; }));
+$("dc-canal").addEventListener("change", dcCanal);
+$("dc-simular").addEventListener("click", async () => { try { await fetch("/demo/pagar-cobro/" + CB.cobro.id, { method: "POST" }); } catch (_) {} });
+$("dc-ir").addEventListener("click", dcContinuar);
+$("cobro-libre").addEventListener("click", abrirLibre);
+$("tg-vincular").addEventListener("click", vincularTelegram);
+$("tg-quitar").addEventListener("click", async () => { if (!confirm("¿Desvincular Telegram? Dejarás de recibir avisos y órdenes por ahí.")) return; try { await api("/api/admin/telegram", "DELETE"); cargarTelegram(); } catch (e) { alert(e.message); } });
+$("dc-cerrar").addEventListener("click", dcCerrar); $("dc-cerrar2").addEventListener("click", dcCerrar);
+$("dlg-cobro").addEventListener("close", dcDetener);
+$("dc-anular").addEventListener("click", async () => {
+  if (!confirm("¿Anular este cobro? Si el cliente ya escaneó el QR y paga, el pago igual se registrará.")) return;
+  try { await api("/api/admin/cobros/" + CB.cobro.id + "/cancelar", "POST"); dcCerrar(); } catch (e) { alert(e.message); }
+});
+async function pausarCobros(v) {
+  if (v && !confirm("Se detendrán las reservas y los cobros nuevos. Los pagos que ya van en camino se seguirán registrando. ¿Pausar?")) return;
+  try { await api("/api/admin/negocio", "PUT", { cobros_pausados: v }); refrescar(); } catch (e) { alert(e.message); }
+}
+$("pausar").addEventListener("click", () => pausarCobros(true)); $("reanudar").addEventListener("click", () => pausarCobros(false));
+
 $("tab-agenda").addEventListener("click", () => tab("agenda"));
 $("tab-negocio").addEventListener("click", () => tab("negocio"));
 $("n-giro").addEventListener("change", pintarAvisoGiro);
