@@ -183,6 +183,7 @@ def _responder(db: Session, settings: Settings, llm: LLMBase, pregunta: str) -> 
                 permitidas |= _numeros_de(res)
                 partes.append({"functionResponse": {"name": nombre, "response": res}})
             contenidos.append({"role": "user", "parts": partes})
+            db.rollback()  # consultas de solo lectura: suelta el candado de SQLite mientras el modelo piensa
     except ErrorLLM as exc:
         logger.warning("Asistente del dueño no disponible: %s", exc)
         return {"respuesta": "El asistente no está disponible ahora. Usa las consultas rápidas.", "tablas": [], "no_disponible": True}

@@ -192,6 +192,9 @@ def generar_sugerencias(
         cerrar()
 
     candidatas.sort(key=lambda c: (c["esperada"], c["fecha"]))
+    # Termina la transaccion de lectura ANTES de llamar al LLM: en SQLite cada transaccion toma el candado de escritura
+    # y un modelo lento lo dejaria retenido minutos, bloqueando reservas, pagos y las demas tareas.
+    db.commit()
     creadas: list[Promocion] = []
     for c in candidatas:
         if len(creadas) >= settings.promo_max_sugerencias:

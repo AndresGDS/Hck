@@ -11,7 +11,7 @@ import segno
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -276,7 +276,16 @@ def crear_app(
 
     class MensajeIn(BaseModel):
         rol: str = Field(pattern="^(usuario|asistente)$")
-        texto: str = Field(min_length=1, max_length=reserva_chat.MAX_CARACTERES)
+        texto: str = Field(min_length=1, max_length=4000)
+
+        @model_validator(mode="after")
+        def _limite_por_rol(self):
+            # Lo que escribe el cliente se limita estrictamente; lo que dijo el asistente (hasta 700 car.) vuelve como historial y se recorta.
+            if self.rol == "usuario" and len(self.texto) > reserva_chat.MAX_CARACTERES:
+                raise ValueError(f"El mensaje no puede pasar de {reserva_chat.MAX_CARACTERES} caracteres.")
+            if self.rol == "asistente":
+                self.texto = self.texto[: reserva_chat.MAX_CARACTERES]
+            return self
 
     class ChatIn(BaseModel):
         mensajes: list[MensajeIn] = Field(min_length=1, max_length=reserva_chat.MAX_TURNOS)

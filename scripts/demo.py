@@ -37,7 +37,7 @@ from app.servicios import agenda
 from scripts.generar_historial import generar
 
 SECRETO = "whsec_" + base64.b64encode(b"secreto-solo-para-la-demo-0123456789").decode()
-TOKEN = "demo"
+TOKEN = os.environ.get("DEMO_TOKEN", "demo")  # para compartir por ngrok: define DEMO_TOKEN con algo largo
 
 
 class PeyDemo(ClientePey):

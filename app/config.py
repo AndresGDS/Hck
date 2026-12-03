@@ -1,12 +1,12 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", case_sensitive=False, extra="ignore"
+        env_file=".env", env_file_encoding="utf-8", case_sensitive=False, extra="ignore", populate_by_name=True
     )
 
     app_name: str = "Aparta"
@@ -78,7 +78,7 @@ class Settings(BaseSettings):
     intervalo_sugerencias_seg: int = Field(default=21600, ge=60)
 
     # IA (opcional): redacción de motivos, reserva conversacional y asistente del dueño
-    llm_proveedor: str = Field(default="auto", pattern="^(auto|ollama|gemini|ninguno)$")
+    llm_proveedor: str = Field(default="auto", pattern="^(auto|ollama|gemini|ninguno)$", validation_alias=AliasChoices("LLM_PROVIDER", "LLM_PROVEEDOR", "llm_proveedor"))
     ollama_url: str = "http://localhost:11434"
     ollama_model: str = "qwen2.5:7b-instruct"
     ollama_timeout: float = Field(default=90.0, gt=0)
