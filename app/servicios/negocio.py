@@ -103,6 +103,7 @@ def aplicar(settings: Settings, n: Negocio) -> None:
     settings.etiqueta_servicio, settings.etiqueta_recurso, settings.etiqueta_cliente = n.etiqueta_servicio, n.etiqueta_recurso, n.etiqueta_cliente
     settings.apertura, settings.cierre, settings.dias_abiertos = n.apertura, n.cierre, n.dias_abiertos
     settings.slot_min, settings.min_anticipacion_min = n.slot_min, n.min_anticipacion_min
+    settings.cobros_activos = not n.cobros_pausados
 
 
 def refrescar(db: Session, settings: Settings, forzar: bool = False) -> None:
@@ -114,7 +115,7 @@ def refrescar(db: Session, settings: Settings, forzar: bool = False) -> None:
 
 
 def a_dict(n: Negocio) -> dict:
-    return {c: getattr(n, c) for c in (*CAMPOS_TEXTO, "giro", "apertura", "cierre", "slot_min", "min_anticipacion_min")} | {
+    return {c: getattr(n, c) for c in (*CAMPOS_TEXTO, "giro", "apertura", "cierre", "slot_min", "min_anticipacion_min", "cobros_pausados")} | {
         "dias_abiertos": sorted(int(x) for x in n.dias_abiertos.split(",") if x != "")
     }
 
@@ -173,6 +174,9 @@ def actualizar(db: Session, settings: Settings, cambios: dict) -> Negocio:
         if not 0 <= v <= 1440:
             raise Invalido("La anticipación mínima debe estar entre 0 y 1440 minutos.")
         n.min_anticipacion_min = v
+    if cambios.get("cobros_pausados") is not None:
+        n.cobros_pausados = bool(cambios["cobros_pausados"])
+        logger.warning("Cobros %s por el dueño", "PAUSADOS" if n.cobros_pausados else "reactivados")
     n.actualizado_en = ahora_utc()
     db.commit()
     refrescar(db, settings, forzar=True)

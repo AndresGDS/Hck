@@ -8,7 +8,8 @@ from app.config import Settings
 from app.ia.llm import LLMBase
 from app.pey import ClientePeyBase
 from app.servicios import negocio, promociones
-from app.servicios.pagos import expirar_vencidas, reconciliar_pendientes
+from app.telegram.bot import Bot
+from app.servicios.pagos import expirar_cobros_dueno, expirar_vencidas, reconciliar_pendientes
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +22,7 @@ def _ciclo_reconciliacion(factory: sessionmaker[Session], settings: Settings, pe
 def _ciclo_expiracion(factory: sessionmaker[Session], settings: Settings, pey: ClientePeyBase) -> None:
     with factory() as db:
         expirar_vencidas(db, settings, pey)
+        expirar_cobros_dueno(db, settings, pey)
 
 
 def _ciclo_sugerencias(factory: sessionmaker[Session], settings: Settings, llm: LLMBase | None) -> None:
@@ -29,6 +31,16 @@ def _ciclo_sugerencias(factory: sessionmaker[Session], settings: Settings, llm: 
         creadas, aviso = promociones.generar_sugerencias(db, settings, llm)
         if creadas:
             logger.info("Se generaron %s sugerencias de promoción", len(creadas))
+
+
+def _ciclo_avisos(bot: Bot) -> None:
+    bot.avisar()
+
+
+def _ciclo_polling(bot: Bot) -> None:
+    """Consulta de Telegram con espera larga. Solo se usa sin webhook (desarrollo o una sola instancia)."""
+    for u in bot.tg.actualizaciones(bot.siguiente_offset(), 20):
+        bot.manejar(u)
 
 
 async def _bucle(nombre: str, intervalo: int, fn, *args) -> None:
@@ -43,9 +55,14 @@ async def _bucle(nombre: str, intervalo: int, fn, *args) -> None:
 
 
 def iniciar_tareas(
-    factory: sessionmaker[Session], settings: Settings, pey: ClientePeyBase, llm: LLMBase | None = None
+    factory: sessionmaker[Session], settings: Settings, pey: ClientePeyBase, llm: LLMBase | None = None, bot: Bot | None = None
 ) -> list[asyncio.Task]:
-    return [
+    extra: list[asyncio.Task] = []
+    if bot is not None:
+        extra.append(asyncio.create_task(_bucle("avisos-telegram", settings.intervalo_avisos_seg, _ciclo_avisos, bot)))
+        if not settings.telegram_webhook_url:
+            extra.append(asyncio.create_task(_bucle("polling-telegram", 2, _ciclo_polling, bot)))
+    return extra + [
         asyncio.create_task(_bucle("reconciliacion", settings.intervalo_reconciliacion_seg, _ciclo_reconciliacion, factory, settings, pey)),
         asyncio.create_task(_bucle("expiracion", settings.intervalo_expiracion_seg, _ciclo_expiracion, factory, settings, pey)),
         asyncio.create_task(_bucle("sugerencias", settings.intervalo_sugerencias_seg, _ciclo_sugerencias, factory, settings, llm)),

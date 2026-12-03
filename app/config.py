@@ -1,12 +1,12 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", case_sensitive=False, extra="ignore"
+        env_file=".env", env_file_encoding="utf-8", case_sensitive=False, extra="ignore", populate_by_name=True
     )
 
     app_name: str = "Aparta"
@@ -35,6 +35,10 @@ class Settings(BaseSettings):
 
     # Panel del dueño
     admin_token: str = ""
+    # Cobros que genera el dueño (saldo o extra)
+    cobro_dueno_max_pesos: int = Field(default=5000, ge=1)  # tope por cobro
+    cobro_dueno_expira_seg: int = Field(default=900, ge=360)
+    cobros_activos: bool = True  # False = interruptor de emergencia (se edita en el panel)
 
     # Reglas de reserva
     hold_seconds: int = Field(default=600, ge=360)  # pey exige expiración mínima de 360 s
@@ -53,6 +57,15 @@ class Settings(BaseSettings):
     intervalo_expiracion_seg: int = Field(default=15, ge=2)
     espera_extra_si_pey_falla_seg: int = Field(default=300, ge=0)
 
+    # Asistente de Telegram del dueño (opcional). El token SOLO por variable de entorno.
+    telegram_bot_token: str = ""
+    telegram_webhook_url: str = ""  # si se define, Telegram llama a esta URL (Cloud Run); si no, el bot consulta por polling
+    telegram_webhook_secret: str = ""
+    asistente_nombre: str = "Aparta"  # nombre con el que puedes llamarlo ("Aparta, cobra $45 al ...")
+    telegram_resumen_hora: str = Field(default="08:00", pattern=r"^\d{2}:\d{2}$")
+    telegram_propuesta_vigencia_seg: int = Field(default=120, ge=30, le=900)
+    intervalo_avisos_seg: int = Field(default=5, ge=2)
+
     # Promociones sugeridas (siempre las acepta o rechaza el dueño)
     promo_descuento_max_pct: int = Field(default=20, ge=5, le=50)
     promo_umbral_ocupacion: float = Field(default=0.35, gt=0, lt=1)
@@ -65,7 +78,7 @@ class Settings(BaseSettings):
     intervalo_sugerencias_seg: int = Field(default=21600, ge=60)
 
     # IA (opcional): redacción de motivos, reserva conversacional y asistente del dueño
-    llm_proveedor: str = Field(default="auto", pattern="^(auto|ollama|gemini|ninguno)$")
+    llm_proveedor: str = Field(default="auto", pattern="^(auto|ollama|gemini|ninguno)$", validation_alias=AliasChoices("LLM_PROVIDER", "LLM_PROVEEDOR", "llm_proveedor"))
     ollama_url: str = "http://localhost:11434"
     ollama_model: str = "qwen2.5:7b-instruct"
     ollama_timeout: float = Field(default=90.0, gt=0)

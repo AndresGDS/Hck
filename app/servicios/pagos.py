@@ -32,8 +32,9 @@ def aplicar_pago(
     cobro = db.execute(select(Cobro).where(Cobro.id == cobro_id).with_for_update()).scalar_one()
     if db.scalar(select(Pago.id).where(Pago.transaction_id == transaction_id)) is not None:
         return "ya_registrado"
-    cita = db.get(Cita, cobro.cita_id)
-    db.refresh(cita)
+    cita = db.get(Cita, cobro.cita_id) if cobro.cita_id is not None else None
+    if cita is not None:
+        db.refresh(cita)
     pago = Pago(transaction_id=transaction_id, cobro_id=cobro.id, monto_cts=monto_cts, fecha_pago=fecha_pago, origen=origen)
     try:
         with db.begin_nested():
@@ -43,6 +44,9 @@ def aplicar_pago(
         return "ya_registrado"
 
     detalle_base = f"txn={transaction_id} monto={monto_cts / 100:.2f} origen={origen}"
+
+    if cobro.tipo != "anticipo":
+        return _aplicar_pago_dueno(db, cobro, cita, pago, monto_cts, detalle_base)
 
     # Un mismo QR puede pagarse varias veces mientras no expire (documentación de pey).
     if cobro.estado == "pagado":
@@ -86,6 +90,28 @@ def aplicar_pago(
     pago.anomalia = "estado_inesperado"
     registrar_evento(db, cita.id, "PAGO_ESTADO_INESPERADO", f"Cita en {cita.estado}. {detalle_base}")
     return "sin_cambio"
+
+
+def _aplicar_pago_dueno(db: Session, cobro: Cobro, cita: Cita | None, pago: Pago, monto_cts: int, detalle: str) -> str:
+    """Saldo, extra o cobro libre del dueño. No toca el estado de ninguna cita: solo concilia el dinero."""
+    cita_id = cita.id if cita is not None else None
+    if cobro.estado == "pagado":
+        pago.anomalia = "pago_duplicado"
+        registrar_evento(db, cita_id, "PAGO_DUPLICADO", f"Segundo pago sobre un cobro de {cobro.tipo} ya pagado; devolver manualmente. {detalle}")
+        return "pago_duplicado"
+    if monto_cts != cobro.monto_cts:
+        pago.anomalia = "monto_distinto"
+        cobro.estado = "monto_distinto"
+        registrar_evento(db, cita_id, "MONTO_DISTINTO", f"Cobro de {cobro.tipo}: esperado {cobro.monto_cts / 100:.2f}. {detalle}")
+        return "revision_manual"
+    # El dinero llegó: se acepta aunque el cobro hubiera vencido o el dueño lo hubiera cancelado.
+    previo = cobro.estado
+    cobro.estado = "pagado"
+    cobro.pagado_en = ahora_utc()
+    if previo != "pendiente":
+        pago.anomalia = f"pago_sobre_{previo}"
+    registrar_evento(db, cita_id, f"COBRO_{cobro.tipo.upper()}_PAGADO", f"cobro={cobro.id} {cobro.concepto}. {detalle}")
+    return f"{cobro.tipo}_pagado"
 
 
 def procesar_webhook(db: Session, settings: Settings, pey: ClientePeyBase, raw_body: bytes, headers: dict[str, str]) -> dict:
@@ -148,7 +174,8 @@ def reconciliar_cobro(db: Session, settings: Settings, pey: ClientePeyBase, cobr
 def reconciliar_pendientes(db: Session, settings: Settings, pey: ClientePeyBase) -> int:
     cobros = db.scalars(
         select(Cobro).join(Cita, Cita.id == Cobro.cita_id).where(
-            Cobro.estado == "pendiente", Cita.estado == EstadoCita.PENDIENTE_PAGO.value
+            Cobro.estado == "pendiente",
+            (Cita.estado == EstadoCita.PENDIENTE_PAGO.value) | (Cobro.tipo != "anticipo"),
         )
     ).all()
     total = 0
@@ -169,7 +196,7 @@ def expirar_vencidas(db: Session, settings: Settings, pey: ClientePeyBase) -> in
     ).all()
     expiradas = 0
     for cita in vencidas:
-        cobro = db.scalar(select(Cobro).where(Cobro.cita_id == cita.id))
+        cobro = db.scalar(select(Cobro).where(Cobro.cita_id == cita.id, Cobro.tipo == "anticipo"))
         if cobro is not None and cobro.estado == "pendiente":
             try:
                 reconciliar_cobro(db, settings, pey, cobro)
@@ -196,3 +223,27 @@ def expirar_vencidas(db: Session, settings: Settings, pey: ClientePeyBase) -> in
         db.commit()
         expiradas += 1
     return expiradas
+
+
+def expirar_cobros_dueno(db: Session, settings: Settings, pey: ClientePeyBase) -> int:
+    """Vence los cobros del dueño (saldo/extra) sin pago. Antes consulta a pey por si el pago está en camino."""
+    limite = ahora_utc() - timedelta(seconds=settings.grace_seconds)
+    vencidos = db.scalars(
+        select(Cobro).where(Cobro.tipo != "anticipo", Cobro.estado == "pendiente", Cobro.expira_en < limite)
+    ).all()
+    n = 0
+    for cobro in vencidos:
+        try:
+            reconciliar_cobro(db, settings, pey, cobro)
+        except ErrorPey as exc:
+            db.rollback()
+            logger.warning("No se pudo verificar el cobro %s antes de vencerlo; se reintenta: %s", cobro.id, exc)
+            continue
+        db.execute(select(Cobro.id).where(Cobro.id == cobro.id).with_for_update())
+        db.refresh(cobro)
+        if cobro.estado == "pendiente":
+            cobro.estado = "expirado"
+            registrar_evento(db, cobro.cita_id, "COBRO_DUENO_EXPIRADO", f"cobro={cobro.id} {cobro.tipo} {cobro.monto_cts / 100:.2f} {cobro.concepto}")
+            n += 1
+        db.commit()
+    return n

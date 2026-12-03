@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.ia import extraccion
 from app.ia.llm import ErrorLLM, LLMBase, numeros_en, texto_respeta_cifras
 from app.models import Servicio
 from app.servicios import agenda
@@ -50,15 +51,62 @@ HERRAMIENTAS = [
 ]
 
 
-def _sistema(settings: Settings, hoy: datetime) -> str:
+def _catalogo(db: Session) -> list[tuple[int, str, int, int]]:
+    """(id, nombre, duracion_min, precio_cts) como datos simples: siguen siendo validos despues de soltar la transaccion."""
+    servs = db.scalars(select(Servicio).where(Servicio.activo.is_(True)).order_by(Servicio.id)).all()
+    return [(s.id, s.nombre, s.duracion_min, s.precio_cts) for s in servs]
+
+
+def _contexto(catalogo: list[tuple[int, str, int, int]], hoy: datetime, datos: Optional[extraccion.Datos] = None) -> str:
+    """Catalogo, calendario y lo que el codigo ya entendio del cliente: los modelos chicos fallan al adivinar ids y fechas."""
+    texto_cat = "; ".join(f"id {i} = {n} ({d} min, ${p / 100:.2f})" for i, n, d, p in catalogo)
+    dias = ", ".join(
+        f"{DIAS[(hoy + timedelta(days=i)).weekday()]} {(hoy + timedelta(days=i)):%Y-%m-%d}" + (" (hoy)" if i == 0 else "")
+        for i in range(8)
+    )
+    texto = f"Servicios (usa el id numérico en las herramientas): {texto_cat}. Calendario: {dias}. "
+    if datos is not None:
+        nombres = {i: n for i, n, _, _ in catalogo}
+        sabidos = []
+        if datos.servicio_id in nombres:
+            sabidos.append(f"servicio = {nombres[datos.servicio_id]} (id {datos.servicio_id})")
+        if datos.fecha:
+            sabidos.append(f"día = {datos.fecha.isoformat()}")
+        if datos.hora:
+            sabidos.append(f"hora = {datos.hora}")
+        if datos.nombre:
+            sabidos.append(f"nombre = {datos.nombre}")
+        if datos.contacto:
+            sabidos.append(f"contacto = {datos.contacto}")
+        if sabidos:
+            texto += "El cliente ya dio: " + ", ".join(sabidos) + ". "
+        if datos.faltan():
+            texto += "Falta: " + ", ".join(datos.faltan()) + ". Pide SOLO lo que falta, en una frase corta, sin listar horarios. "
+    return texto
+
+
+def _sistema(settings: Settings, hoy: datetime, contexto: str = "") -> str:
     return (
         f"Eres el asistente de reservas de {settings.negocio_nombre}. Al servicio le llamamos «{settings.etiqueta_servicio}» y a quien reserva «{settings.etiqueta_cliente}». Hoy es {DIAS[hoy.weekday()]} {hoy:%Y-%m-%d}. "
+        f"{contexto}"
+        "Si el cliente dice un día de la semana, usa la fecha exacta del calendario; si no dice servicio, pregúntalo. "
         "Ayudas al cliente a apartar una cita en español de México, con frases cortas y amables. "
         "Usa las herramientas para conocer servicios, horarios y precios: nunca inventes ni calcules precios u horarios. "
-        "Cuando tengas servicio, fecha, hora, nombre y contacto del cliente, llama a preparar_reserva. "
+        "Cuando tengas servicio, fecha, hora, nombre y contacto del cliente, llama a preparar_reserva de inmediato: si el cliente ya dio día y hora exactos, NO listes horarios. "
+        "Convierte la hora a formato 24 h (4 de la tarde = 16:00; 10 de la mañana = 10:00). "
+        "Si preguntan qué horarios hay, menciona como máximo 4 horas libres, nunca la lista completa. Si falta el nombre o el contacto, pídelo. "
         "No digas que la cita está apartada ni que ya se cobró: solo se aparta cuando el cliente elige en pantalla si paga el anticipo o el total y completa el pago por CoDi. "
         "Si te piden algo fuera de reservar citas, responde brevemente que solo puedes ayudar con eso."
     )
+
+
+def _recortar(texto: str, limite: int = 700) -> str:
+    """Recorta en un fin de frase o de linea, no a media palabra."""
+    if len(texto) <= limite:
+        return texto
+    corte = texto[:limite]
+    fin = max(corte.rfind("\n"), corte.rfind(". "), corte.rfind("? "), corte.rfind("! "))
+    return corte[: fin + 1].rstrip() if fin > limite // 2 else corte.rstrip() + "…"
 
 
 def _fecha(valor: str) -> date:
@@ -103,6 +151,24 @@ def _ejecutar(db: Session, settings: Settings, nombre: str, args: dict) -> tuple
     return {"error": "Herramienta desconocida."}, None
 
 
+def _responder_con_datos(db: Session, settings: Settings, datos: extraccion.Datos) -> dict:
+    """Los cinco datos ya estan claros: el CODIGO valida y arma la propuesta, sin depender del modelo."""
+    res, prop = _ejecutar(db, settings, "preparar_reserva", {
+        "servicio_id": datos.servicio_id, "fecha": datos.fecha.isoformat(), "hora": datos.hora,
+        "nombre": datos.nombre, "contacto": datos.contacto,
+    })
+    if prop:
+        return {"respuesta": _texto_propuesta(prop), "propuesta": prop}
+    libres = res.get("horarios_libres") or []
+    if libres:
+        texto = f"{res.get('error', 'Ese horario no está disponible.')} Horarios libres ese día: {', '.join(libres[:8])}. ¿Cuál prefieres?"
+    elif "no hay lugar" in str(res.get("error", "")):
+        texto = "Ese día no hay horarios libres. ¿Quieres probar con otro día?"
+    else:
+        texto = f"{res.get('error', 'No pude preparar esa cita.')} ¿Quieres probar con otro día u hora?"
+    return {"respuesta": texto, "propuesta": None}
+
+
 def _texto_propuesta(p: dict) -> str:
     desc = f" (con {p['descuento_pct']}% de descuento)" if p["descuento_pct"] else ""
     return (
@@ -124,10 +190,21 @@ def responder(
     for m in mensajes:
         if m["rol"] == "usuario":
             permitidas |= numeros_en(m["texto"])
+    catalogo = _catalogo(db)
+    db.rollback()  # solo lectura: no retener el candado de SQLite mientras el modelo responde
+    lista = [(i, n) for i, n, _, _ in catalogo]
+    datos = extraccion.extraer(mensajes, lista, hoy.date())
+    if datos.completo and datos != extraccion.extraer(mensajes[:-1], lista, hoy.date()):
+        # Lo ultimo que escribio el cliente completo la reserva: se arma la propuesta con codigo, sin esperar al modelo.
+        respuesta = _responder_con_datos(db, settings, datos)
+        db.rollback()
+        return respuesta
+    contexto = _contexto(catalogo, hoy, datos)
+    permitidas |= numeros_en(contexto)
     propuesta: Optional[dict] = None
     try:
         for _ in range(MAX_PASOS):
-            turno = llm.conversar(_sistema(settings, hoy), contenidos, HERRAMIENTAS)
+            turno = llm.conversar(_sistema(settings, hoy, contexto), contenidos, HERRAMIENTAS)
             llamadas = [p["functionCall"] for p in turno["parts"] if "functionCall" in p]
             if not llamadas:
                 texto = "".join(p.get("text", "") for p in turno["parts"]).strip()
@@ -136,7 +213,7 @@ def responder(
                     return {"respuesta": _texto_propuesta(propuesta), "propuesta": propuesta}
                 if not texto or not texto_respeta_cifras(texto, permitidas):
                     return {"respuesta": "Perdón, no pude responder eso con certeza. Dime qué servicio quieres y para qué día, o usa el formulario.", "propuesta": None}
-                return {"respuesta": texto[:700], "propuesta": None}
+                return {"respuesta": _recortar(texto), "propuesta": None}
             contenidos.append(turno)
             resp_partes = []
             for ll in llamadas:
@@ -145,6 +222,7 @@ def responder(
                 propuesta = prop  # cualquier otra consulta o un intento fallido invalida la propuesta anterior
                 resp_partes.append({"functionResponse": {"name": ll.get("name", ""), "response": res}})
             contenidos.append({"role": "user", "parts": resp_partes})
+            db.rollback()  # las herramientas solo leen; libera el candado antes del siguiente turno del modelo
     except ErrorLLM as exc:
         logger.warning("Chat de reservas no disponible: %s", exc)
         return {"respuesta": "El asistente no está disponible ahora. Puedes reservar con el formulario.", "propuesta": None, "no_disponible": True}
