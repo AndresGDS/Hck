@@ -18,7 +18,7 @@
   .top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:20px;flex-wrap:wrap}
   .kpis{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:20px}
   .kpi{border-radius:20px;padding:14px 18px;min-width:150px;box-shadow:var(--sh)}
-  .kpi:nth-child(1){background:var(--mint)} .kpi:nth-child(2){background:var(--sky)} .kpi:nth-child(3){background:var(--sun)} .kpi:nth-child(4){background:var(--lav)} .kpi:nth-child(5){background:var(--rose)}
+  .kpi:nth-child(1){background:var(--mint)} .kpi:nth-child(2){background:var(--sky)} .kpi:nth-child(3){background:var(--sun)} .kpi:nth-child(4){background:var(--lav)} .kpi:nth-child(5){background:var(--rose)} .kpi:nth-child(6){background:var(--peach)}
   .kpi b{display:block;font-size:30px;font-weight:800;line-height:1.1}
   .kpi span{color:#5b5470;font-size:12px;font-weight:600}
   .cols{display:grid;gap:18px;grid-template-columns:1.6fr 1fr;align-items:start}
@@ -33,6 +33,23 @@
   .b-PENDIENTE_PAGO{background:var(--sun);color:var(--sun-d)} .b-CONFIRMADA{background:var(--mint);color:var(--mint-d)}
   .b-COMPLETADA{background:var(--sky);color:var(--sky-d)} .b-NO_SHOW,.b-REVISION_MANUAL,.b-FALLIDA{background:var(--rose);color:var(--rose-d)}
   .b-EXPIRADA,.b-CANCELADA{background:#eee9f2;color:var(--muted)}
+  .b-cobro-pendiente{background:var(--sun);color:var(--sun-d)} .b-cobro-pagado{background:var(--mint);color:var(--mint-d)}
+  .b-cobro-expirado,.b-cobro-cancelado{background:#eee9f2;color:var(--muted)} .b-cobro-fallido,.b-cobro-monto_distinto{background:var(--rose);color:var(--rose-d)}
+  .b-sms-ok{background:var(--mint);color:var(--mint-d)} .b-sms-demo{background:var(--sky);color:var(--sky-d)} .b-sms-err{background:var(--rose);color:var(--rose-d)} .b-sms-otro{background:#eee9f2;color:var(--muted)}
+  .pill-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}
+  .sms-list{margin-top:10px;font-size:13px}
+  .sms-item{padding:8px 0;border-top:1px solid var(--line)} .sms-item:first-child{border-top:0}
+  .sms-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+  .sms-msg{color:var(--muted);font-size:12px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .qr-actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+  dialog.qr-full{max-width:540px;width:calc(100% - 24px);padding:28px 24px;text-align:center;color:#1d1828;background:#fff}
+  dialog.qr-full::backdrop{background:rgba(20,16,30,.78)}
+  .qr-full .qf-neg{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--lav-d)}
+  .qr-full .qf-concepto{font-size:22px;font-weight:800;margin:4px 0 2px;color:#1d1828}
+  .qr-full .qf-monto{font-size:clamp(34px,8vw,48px);font-weight:800;color:#1d1828;line-height:1.1;margin:4px 0 10px}
+  .qr-full .qf-pill{display:inline-block;background:var(--mint);color:var(--mint-d);border-radius:999px;padding:5px 14px;font-size:13px;font-weight:700;margin-bottom:14px}
+  .qr-full img{display:block;margin:0 auto;width:min(340px,76vw);max-height:52vh;object-fit:contain;border:3px solid #1d1828;border-radius:20px;padding:12px;background:#fff}
+  .qr-full .estado-pago{font-size:18px;margin:14px 0 10px}
   button{background:var(--lav);border:0;color:var(--lav-d);border-radius:999px;padding:6px 13px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:transform .15s,background .15s}
   button:hover{background:#d8cdf3;transform:translateY(-1px)}
   button.ok{background:var(--mint);color:var(--mint-d)} button.no{background:var(--rose);color:var(--rose-d)}
@@ -108,10 +125,24 @@
     <div id="vista-agenda">
     <div class="kpis" id="kpis"></div>
     <div class="cols">
-      <div class="box"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px"><h2 style="margin:0">Citas próximas</h2><button id="cobro-libre" class="ok" title="Cobra un monto a alguien, sin que tenga cita">+ Cobro libre</button></div>
-        <table><thead><tr><th>Horario</th><th>Cliente</th><th>Servicio</th><th>Estado</th><th>Cobro CoDi</th><th></th></tr></thead><tbody id="citas"></tbody></table>
+      <div>
+        <div class="box"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px"><h2 style="margin:0">Citas próximas</h2><button id="cobro-libre" class="ok" title="Cobra un monto a alguien, sin que tenga cita">+ Cobro libre</button></div>
+          <table><thead><tr><th>Horario</th><th>Cliente</th><th>Servicio</th><th>Estado</th><th>Cobro CoDi</th><th></th></tr></thead><tbody id="citas"></tbody></table>
+        </div>
+        <div class="box"><h2>Cobros libres recientes</h2>
+          <table><thead><tr><th>Concepto</th><th>Monto</th><th>Canal</th><th>Estado</th><th></th></tr></thead><tbody id="cobros-libres"></tbody></table>
+        </div>
       </div>
       <div style="display:grid;gap:18px;align-content:start">
+        <div class="box"><h2>Asistente de WhatsApp</h2>
+          <div class="pill-row" id="wa-badges"></div>
+          <div class="muted" id="wa-estado" style="font-size:13px">Cargando…</div>
+          <div class="resumen hidden" id="wa-codigo"></div>
+          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button id="wa-vincular" class="ok hidden">Vincular WhatsApp</button><button id="wa-quitar" class="no hidden">Desvincular</button></div></div>
+        <div class="box"><h2>SMS a clientes (1 vía)</h2>
+          <div class="pill-row" id="sms-badges"></div>
+          <div class="muted" id="sms-estado" style="font-size:13px">Cargando…</div>
+          <div class="sms-list" id="sms-lista"></div></div>
         <div class="box"><h2>Asistente de Telegram</h2>
           <div class="muted" id="tg-estado" style="font-size:13px">Cargando…</div>
           <div class="resumen hidden" id="tg-codigo"></div>
@@ -209,15 +240,44 @@
     <div id="dc-push" class="muted hidden">Se envió la solicitud al celular del cliente. Pídele que la autorice en su banco.</div>
     <div class="estado-pago" id="dc-estado">Esperando el pago…</div>
     <div class="muted" id="dc-vence" style="font-size:12px"></div>
+    <div class="qr-actions">
+      <button type="button" id="dc-copiar-link" class="hidden">Copiar link de pago</button>
+      <button type="button" id="dc-fullscreen" class="ok hidden">Pantalla completa</button>
+    </div>
     <div class="msg hidden" id="dc-demo" style="margin-top:8px;font-size:13px;color:var(--sun-d)">Modo demo: <button type="button" id="dc-simular" class="ok">Simular que el cliente pagó</button></div>
     <div style="display:flex;gap:8px;justify-content:center;margin-top:12px"><button type="button" id="dc-anular" class="no">Anular cobro</button><button type="button" id="dc-cerrar2">Cerrar</button></div>
   </div>
 </dialog>
+<dialog id="dlg-qr-full" class="qr-full">
+  <div class="qf-neg" id="qf-neg"></div>
+  <div class="qf-concepto" id="qf-concepto"></div>
+  <div class="qf-monto" id="qf-monto"></div>
+  <div class="qf-pill">CoDi · $0 comisión · Directo al negocio</div>
+  <img id="qf-img" alt="Código QR CoDi en pantalla completa">
+  <div class="estado-pago" id="qf-estado">Esperando el pago…</div>
+  <div style="margin-top:12px"><button type="button" id="qf-cerrar">Cerrar</button></div>
+</dialog>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
-let TOKEN = ""; let seleccion = null; let timer = null;
+let TOKEN = ""; let seleccion = null; let timer = null; let NEGOCIO_NOMBRE = "";
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+async function copiarTexto(texto, btn, textoOk) {
+  const orig = btn.dataset.orig || btn.textContent;
+  btn.dataset.orig = orig;
+  clearTimeout(btn._ct);
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(texto);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = texto; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+    }
+    btn.textContent = textoOk || "Copiado";
+  } catch (_) { btn.textContent = "No se pudo copiar"; }
+  btn._ct = setTimeout(() => { btn.textContent = orig; }, 2000);
+}
 function guardar(v) { try { v ? sessionStorage.setItem("aparta_admin", v) : sessionStorage.removeItem("aparta_admin"); } catch (_) {} }
 function leer() { try { return sessionStorage.getItem("aparta_admin") || ""; } catch (_) { return ""; } }
 async function api(url, method, cuerpo) {
@@ -233,11 +293,13 @@ function horaTs(iso) { return new Date(iso).toLocaleTimeString("es-MX", { hour: 
 function pintarKpis(r) {
   const c = $("kpis"); c.replaceChildren();
   const add = (v, t) => { const k = el("div", "kpi"); k.append(el("b", "", v), el("span", "", t)); c.append(k); };
-  add("$" + (parseFloat(r.anticipos_cobrados) + parseFloat(r.saldos_y_extras_cobrados)).toFixed(2), "Cobrado por CoDi");
+  const totalCobrado = parseFloat(r.anticipos_cobrados) + parseFloat(r.saldos_y_extras_cobrados);
+  add("$" + totalCobrado.toFixed(2), "Cobrado por CoDi");
   add(String(r.por_estado.CONFIRMADA || 0), "Confirmadas");
   add(String(r.por_estado.PENDIENTE_PAGO || 0), "Esperando pago");
   add(String((r.por_estado.EXPIRADA || 0)), "Expiradas");
   add(String((r.por_estado.REVISION_MANUAL || 0) + (r.por_estado.NO_SHOW || 0)), "Requieren atención");
+  add("$" + (totalCobrado * 0.0406).toFixed(2), "Ahorrado vs. terminal");
 }
 function accion(c, ruta, texto) {
   const b = el("button", ruta === "completar" ? "ok" : ruta === "cancelar" || ruta === "no-show" ? "no" : "", texto);
@@ -336,14 +398,126 @@ async function refrescar() {
     const [r, citas, rec] = await Promise.all([api("/api/admin/resumen"), api("/api/admin/citas"), api("/api/admin/eventos")]);
     $("pausa").classList.toggle("hidden", !r.cobros_pausados); $("pausar").classList.toggle("hidden", !!r.cobros_pausados); pintarKpis(r); pintarCitas(citas); pintarLog($("reciente"), rec, true);
     if (seleccion) { const c = citas.find((x) => x.codigo === seleccion); if (c) cargarDetalle(c); }
+    cargarCobrosLibres().catch(() => {});
+    cargarWhatsapp().catch(() => {});
+    cargarSms().catch(() => {});
     cargarTelegram().catch(() => {});
     $("actualizado").textContent = "Actualizado " + new Date().toLocaleTimeString("es-MX");
   } catch (e) { if (e.auth) salir(e.message); }
+}
+function pintarCobrosLibres(lista) {
+  const tb = $("cobros-libres"); tb.replaceChildren();
+  if (!lista.length) {
+    const tr = el("tr"); const td = el("td", "muted", "Sin cobros libres recientes."); td.colSpan = 5; tr.append(td); tb.append(tr); return;
+  }
+  lista.forEach((c) => {
+    const tr = el("tr");
+    const estadoTd = el("td");
+    const est = String(c.estado || "");
+    estadoTd.append(el("span", "badge b-cobro-" + est, est.replace(/_/g, " ")));
+    const acc = el("td");
+    if (est === "pendiente") {
+      const bVer = el("button", "ok", c.canal === "push" ? "Ver cobro" : "Ver QR");
+      bVer.addEventListener("click", () => abrirCobroExistente(c));
+      acc.append(bVer);
+    }
+    if (c.pago_url) {
+      if (acc.childNodes.length) acc.append(document.createTextNode(" "));
+      const bCopy = el("button", "", "Copiar link");
+      bCopy.addEventListener("click", () => copiarTexto(window.location.origin + c.pago_url, bCopy, "Link copiado"));
+      acc.append(bCopy);
+    }
+    tr.append(
+      el("td", "", c.concepto || "Cobro libre"),
+      el("td", "", "$" + c.monto),
+      el("td", "", c.canal === "push" ? "Push" : "QR"),
+      estadoTd,
+      acc
+    );
+    tb.append(tr);
+  });
+}
+async function cargarCobrosLibres() {
+  const res = await api("/api/admin/cobros-libres");
+  pintarCobrosLibres(Array.isArray(res) ? res : (res && res.cobros) || []);
+}
+let WA = null;
+async function cargarWhatsapp() {
+  WA = await api("/api/admin/whatsapp");
+  const est = $("wa-estado"), bv = $("wa-vincular"), bq = $("wa-quitar"), badges = $("wa-badges");
+  badges.replaceChildren(); bv.classList.add("hidden"); bq.classList.add("hidden");
+  if (!WA.disponible) {
+    badges.append(el("span", "badge b-sms-otro", "No configurado"));
+    est.textContent = "Configura tu proveedor de WhatsApp en el servidor para recibir avisos y cobrar desde el chat.";
+    $("wa-codigo").classList.add("hidden");
+    return;
+  }
+  if (WA.proveedor) badges.append(el("span", "badge b-sms-demo", WA.proveedor));
+  if (WA.vinculado) {
+    badges.append(el("span", "badge b-sms-ok", "Vinculado" + (WA.telefono_enmascarado ? " · " + WA.telefono_enmascarado : "")));
+    badges.append(el("span", "badge " + (WA.ventana_24h_activa ? "b-sms-ok" : "b-cobro-pendiente"), WA.ventana_24h_activa ? "Ventana 24h activa" : "Ventana 24h inactiva"));
+    est.textContent = WA.ventana_24h_activa
+      ? "Te aviso aquí de citas y pagos. Prueba escribirle: «" + (WA.asistente || "Aparta") + ", cobra $45 al 5512345678»."
+      : "Vinculado, pero la ventana de 24 h venció. Envía cualquier mensaje al bot de WhatsApp para reactivar los avisos automáticos.";
+    $("wa-codigo").classList.add("hidden");
+    bq.classList.remove("hidden");
+    return;
+  }
+  badges.append(el("span", "badge b-cobro-pendiente", "Sin vincular"));
+  est.textContent = "Recibe avisos de citas y pagos, y genera cobros CoDi directo desde WhatsApp (siempre con tu confirmación).";
+  bv.classList.remove("hidden");
+}
+async function vincularWhatsapp() {
+  try {
+    const r = await api("/api/admin/whatsapp/codigo", "POST");
+    const c = $("wa-codigo"); c.classList.remove("hidden");
+    const expIso = r.expira_en || r.vence_en;
+    const expTxt = expIso ? "vence a las " + new Date(expIso).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" }) : "vence en 10 minutos";
+    c.textContent = "Envía por WhatsApp al número del asistente:  /vincular " + r.codigo + "   (" + expTxt + ", sirve una sola vez)";
+  } catch (e) { alert(e.message); }
+}
+async function cargarSms() {
+  const s = await api("/api/admin/sms");
+  const badges = $("sms-badges"), est = $("sms-estado"), lista = $("sms-lista");
+  badges.replaceChildren(); lista.replaceChildren();
+  if (s.disponible) {
+    badges.append(el("span", "badge b-sms-ok", "Activo · " + (s.proveedor || "SMS")));
+    est.textContent = "Envía confirmaciones de cita y enlaces de pago CoDi por mensaje de texto.";
+  } else {
+    badges.append(el("span", "badge b-sms-otro", "No configurado"));
+    est.textContent = "Agrega un proveedor de SMS para notificar a tus clientes automáticamente.";
+  }
+  const recientes = (s.recientes || []).slice(0, 5);
+  if (!recientes.length) {
+    lista.append(el("div", "muted", "Aún no se han enviado SMS."));
+    return;
+  }
+  recientes.forEach((m) => {
+    const item = el("div", "sms-item");
+    const head = el("div", "sms-head");
+    const izq = el("span");
+    izq.append(el("strong", "", m.telefono || "—"), document.createTextNode(" "));
+    const estVal = String(m.estado || "").toLowerCase();
+    const cls = ["enviado", "sent", "ok", "entregado"].includes(estVal) ? "b-sms-ok"
+      : ["demo", "simulado", "log"].includes(estVal) ? "b-sms-demo"
+      : ["fallido", "error", "failed"].includes(estVal) ? "b-sms-err" : "b-sms-otro";
+    izq.append(el("span", "badge " + cls, m.estado || "enviado"));
+    const horaEl = el("span", "muted", m.creado_en ? horaTs(m.creado_en) : "");
+    horaEl.style.fontSize = "11px";
+    head.append(izq, horaEl);
+    const msgTxt = String(m.mensaje || "");
+    const msgEl = el("div", "sms-msg", msgTxt.length > 96 ? msgTxt.slice(0, 96) + "…" : msgTxt);
+    msgEl.title = msgTxt;
+    item.append(head, msgEl);
+    lista.append(item);
+  });
 }
 let TG = null;
 async function cargarTelegram() {
   TG = await api("/api/admin/telegram");
   const est = $("tg-estado"), bv = $("tg-vincular"), bq = $("tg-quitar");
+  const box = est.closest(".box");
+  if (box) box.classList.toggle("hidden", TG.disponible === false);
   bv.classList.add("hidden"); bq.classList.add("hidden");
   if (!TG.disponible) { est.textContent = "Aún no está configurado. Crea un bot con @BotFather en Telegram y pon su token en tu .env como TELEGRAM_BOT_TOKEN; luego reinicia el servidor."; $("tg-codigo").classList.add("hidden"); return; }
   if (TG.vinculado) { est.textContent = "Vinculado ✓. Te aviso aquí de citas y pagos. Prueba escribirle: «" + TG.asistente + ", cobra $45 al 5512345678» (antes de cobrar te pide confirmar)."; $("tg-codigo").classList.add("hidden"); bq.classList.remove("hidden"); return; }
@@ -358,7 +532,7 @@ async function vincularTelegram() {
 function salir(msg) { clearInterval(timer); guardar(""); TOKEN = ""; $("app").classList.add("hidden"); $("login").classList.remove("hidden"); $("loginerr").textContent = msg || ""; }
 async function entrar() {
   TOKEN = $("token").value.trim() || leer();
-  try { await api("/api/admin/resumen"); guardar(TOKEN); $("login").classList.add("hidden"); $("app").classList.remove("hidden"); refrescar(); cargarPromos(); cargarPronostico(); cargarConsultas(); timer = setInterval(refrescar, 3000); setInterval(cargarPromos, 15000); }
+  try { await api("/api/admin/resumen"); guardar(TOKEN); $("login").classList.add("hidden"); $("app").classList.remove("hidden"); fetch("/api/negocio").then((r) => (r.ok ? r.json() : null)).then((n) => { if (n && n.nombre) NEGOCIO_NOMBRE = n.nombre; }).catch(() => {}); refrescar(); cargarPromos(); cargarPronostico(); cargarConsultas(); timer = setInterval(refrescar, 3000); setInterval(cargarPromos, 15000); }
   catch (e) { $("loginerr").textContent = e.auth ? e.message : "No se pudo conectar."; }
 }
 
@@ -372,6 +546,7 @@ function tab(cual) {
 }
 function pintarAvisoGiro() { const g = CFG.giros.find((x) => x.clave === $("n-giro").value); const a = $("n-aviso"); a.textContent = g ? g.aviso : ""; a.classList.toggle("hidden", !g || !g.aviso); }
 function llenarNegocio(n) {
+  if (n && n.nombre) NEGOCIO_NOMBRE = n.nombre;
   $("n-giro").value = n.giro; $("n-nombre").value = n.nombre; $("n-titulo").value = n.titulo; $("n-desc").value = n.descripcion;
   $("n-dir").value = n.direccion; $("n-tel").value = n.telefono; $("n-es").value = n.etiqueta_servicio; $("n-er").value = n.etiqueta_recurso; $("n-ec").value = n.etiqueta_cliente;
   $("h-ap").value = n.apertura; $("h-ci").value = n.cierre; $("h-ant").value = n.min_anticipacion_min;
@@ -423,7 +598,27 @@ function dcTipo(t) {
   CB.paso = 0; $("dc-resumen").classList.add("hidden"); $("dc-ir").textContent = "Revisar cobro";
 }
 function dcCanal() { $("dc-tel-row").classList.toggle("hidden", $("dc-canal").value !== "push"); }
-function dcDetener() { if (CB.sondeo) { clearInterval(CB.sondeo); CB.sondeo = null; } if (CB.urlQr) { URL.revokeObjectURL(CB.urlQr); CB.urlQr = null; } }
+function dcDetener() { if (CB.sondeo) { clearInterval(CB.sondeo); CB.sondeo = null; } if ($("dlg-qr-full").open) $("dlg-qr-full").close(); if (CB.urlQr) { URL.revokeObjectURL(CB.urlQr); CB.urlQr = null; } }
+function abrirCobroExistente(cobro) {
+  dcDetener(); $("dc-demo").classList.add("hidden"); CB.cita = null; CB.tipo = "libre"; CB.cobro = cobro; CB.paso = 0; $("dc-err").textContent = "";
+  $("dc-titulo").textContent = "Cobro libre";
+  $("dc-sub").textContent = (cobro.concepto || "Cobro sin cita") + " · $" + cobro.monto;
+  $("dc-ir").classList.add("hidden");
+  dcEspera();
+  if (!$("dlg-cobro").open) $("dlg-cobro").showModal();
+}
+function abrirQrFull() {
+  const k = CB.cobro;
+  if (!k || k.canal !== "qr") return;
+  $("qf-neg").textContent = NEGOCIO_NOMBRE || "Aparta";
+  $("qf-concepto").textContent = k.concepto || (CB.cita ? CB.cita.servicio + " · " + CB.cita.cliente : "Cobro CoDi");
+  $("qf-monto").textContent = "$" + k.monto + " MXN";
+  $("qf-estado").textContent = $("dc-estado").textContent;
+  $("qf-estado").className = $("dc-estado").className;
+  const qfImg = $("qf-img");
+  if (CB.urlQr) { qfImg.src = CB.urlQr; qfImg.classList.remove("hidden"); } else { qfImg.classList.add("hidden"); }
+  if (!$("dlg-qr-full").open) $("dlg-qr-full").showModal();
+}
 function abrirLibre() {
   dcDetener(); $("dc-demo").classList.add("hidden"); CB.cita = null; CB.cobro = null; CB.paso = 0; CB.tipo = "libre"; $("dc-err").textContent = "";
   $("dc-titulo").textContent = "Cobro libre"; $("dc-sub").textContent = "Cobra un monto a quien quieras, sin que tenga una cita.";
@@ -452,8 +647,14 @@ async function dcEspera() {
   $("dc-vence").textContent = k.expira_en ? "Vence a las " + new Date(k.expira_en).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" }) : "";
   $("dc-push").classList.toggle("hidden", k.canal !== "push"); const img = $("dc-qr"); img.classList.add("hidden");
   $("dc-anular").classList.remove("hidden");
+  const btnLink = $("dc-copiar-link");
+  btnLink.textContent = "Copiar link de pago";
+  btnLink.dataset.orig = "Copiar link de pago";
+  btnLink.classList.toggle("hidden", !k.pago_url);
+  const btnFull = $("dc-fullscreen");
+  btnFull.classList.toggle("hidden", !(k.canal === "qr" && k.qr_url));
   if (k.canal === "qr" && k.qr_url) {
-    try { const r = await fetch(k.qr_url, { headers: { "X-Admin-Token": TOKEN } }); if (r.ok) { CB.urlQr = URL.createObjectURL(await r.blob()); img.src = CB.urlQr; img.classList.remove("hidden"); } } catch (_) {}
+    try { const r = await fetch(k.qr_url, { headers: { "X-Admin-Token": TOKEN } }); if (r.ok) { CB.urlQr = URL.createObjectURL(await r.blob()); img.src = CB.urlQr; img.classList.remove("hidden"); if ($("dlg-qr-full").open) { $("qf-img").src = CB.urlQr; $("qf-img").classList.remove("hidden"); } } } catch (_) {}
   }
   CB.sondeo = setInterval(dcSondear, 2000);
   fetch("/demo/estado").then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.demo && k.canal === "qr") $("dc-demo").classList.remove("hidden"); }).catch(() => {});
@@ -461,8 +662,19 @@ async function dcEspera() {
 async function dcSondear() {
   try {
     const k = await api("/api/admin/cobros/" + CB.cobro.id); CB.cobro = k;
-    if (k.estado === "pagado") { dcDetener(); $("dc-estado").textContent = "✓ ¡Pagado! $" + k.monto; $("dc-estado").className = "estado-pago pagado"; $("dc-qr").classList.add("hidden"); $("dc-anular").classList.add("hidden"); refrescar(); }
-    else if (k.estado !== "pendiente") { dcDetener(); $("dc-estado").textContent = k.estado === "expirado" ? "El cobro venció sin pago." : "Cobro " + k.estado.replace("_", " ") + (k.estado === "monto_distinto" ? ": el monto recibido no coincide, revísalo." : "."); $("dc-qr").classList.add("hidden"); $("dc-anular").classList.add("hidden"); refrescar(); }
+    if (k.estado === "pagado") {
+      if (CB.sondeo) { clearInterval(CB.sondeo); CB.sondeo = null; }
+      $("dc-estado").textContent = "✓ ¡Pagado! $" + k.monto; $("dc-estado").className = "estado-pago pagado";
+      $("dc-qr").classList.add("hidden"); $("dc-anular").classList.add("hidden"); $("dc-copiar-link").classList.add("hidden"); $("dc-fullscreen").classList.add("hidden"); $("dc-demo").classList.add("hidden");
+      if ($("dlg-qr-full").open) { $("qf-estado").textContent = "✓ ¡Pagado! $" + k.monto; $("qf-estado").className = "estado-pago pagado"; $("qf-img").classList.add("hidden"); }
+      refrescar();
+    } else if (k.estado !== "pendiente") {
+      if (CB.sondeo) { clearInterval(CB.sondeo); CB.sondeo = null; }
+      const msg = k.estado === "expirado" ? "El cobro venció sin pago." : "Cobro " + k.estado.replace("_", " ") + (k.estado === "monto_distinto" ? ": el monto recibido no coincide, revísalo." : ".");
+      $("dc-estado").textContent = msg; $("dc-qr").classList.add("hidden"); $("dc-anular").classList.add("hidden"); $("dc-copiar-link").classList.add("hidden"); $("dc-fullscreen").classList.add("hidden"); $("dc-demo").classList.add("hidden");
+      if ($("dlg-qr-full").open) { $("qf-estado").textContent = msg; $("qf-img").classList.add("hidden"); }
+      refrescar();
+    }
   } catch (e) { if (e.auth) { dcDetener(); $("dlg-cobro").close(); salir(e.message); } }
 }
 function dcCerrar() { dcDetener(); $("dlg-cobro").close(); refrescar(); }
@@ -493,6 +705,11 @@ $("dc-canal").addEventListener("change", dcCanal);
 $("dc-simular").addEventListener("click", async () => { try { await fetch("/demo/pagar-cobro/" + CB.cobro.id, { method: "POST" }); } catch (_) {} });
 $("dc-ir").addEventListener("click", dcContinuar);
 $("cobro-libre").addEventListener("click", abrirLibre);
+$("wa-vincular").addEventListener("click", vincularWhatsapp);
+$("wa-quitar").addEventListener("click", async () => { if (!confirm("¿Desvincular WhatsApp? Dejarás de recibir avisos y órdenes por ahí.")) return; try { await api("/api/admin/whatsapp", "DELETE"); cargarWhatsapp(); } catch (e) { alert(e.message); } });
+$("dc-copiar-link").addEventListener("click", () => { if (CB.cobro && CB.cobro.pago_url) copiarTexto(window.location.origin + CB.cobro.pago_url, $("dc-copiar-link"), "Link copiado"); });
+$("dc-fullscreen").addEventListener("click", abrirQrFull);
+$("qf-cerrar").addEventListener("click", () => $("dlg-qr-full").close());
 $("tg-vincular").addEventListener("click", vincularTelegram);
 $("tg-quitar").addEventListener("click", async () => { if (!confirm("¿Desvincular Telegram? Dejarás de recibir avisos y órdenes por ahí.")) return; try { await api("/api/admin/telegram", "DELETE"); cargarTelegram(); } catch (e) { alert(e.message); } });
 $("dc-cerrar").addEventListener("click", dcCerrar); $("dc-cerrar2").addEventListener("click", dcCerrar);

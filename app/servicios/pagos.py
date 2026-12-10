@@ -173,7 +173,7 @@ def reconciliar_cobro(db: Session, settings: Settings, pey: ClientePeyBase, cobr
 
 def reconciliar_pendientes(db: Session, settings: Settings, pey: ClientePeyBase) -> int:
     cobros = db.scalars(
-        select(Cobro).join(Cita, Cita.id == Cobro.cita_id).where(
+        select(Cobro).outerjoin(Cita, Cita.id == Cobro.cita_id).where(
             Cobro.estado == "pendiente",
             (Cita.estado == EstadoCita.PENDIENTE_PAGO.value) | (Cobro.tipo != "anticipo"),
         )

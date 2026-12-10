@@ -23,10 +23,13 @@ from app.ia.llm import LLMBase, crear_llm
 from app.models import Cita, Cobro, Evento, Promocion, Recurso, Servicio
 from app.pey import ClientePey, ClientePeyBase, ErrorFirma, ErrorPayload, ErrorPey
 from app.seed import sembrar_demo
-from app.servicios import agenda, cobros_dueno, negocio as negocio_svc, pagos, promociones
+from app.servicios import agenda, cobros_dueno, negocio as negocio_svc, pagos, promociones, sms as sms_svc
+from app.servicios.sms import SMSBase, crear_sms
 from app.tareas import iniciar_tareas
 from app.telegram import bot as tg_bot
 from app.telegram.cliente import ErrorTelegram, TelegramBase, TelegramCliente
+from app.whatsapp import bot as wa_bot
+from app.whatsapp.cliente import ErrorFirmaWhatsApp, WhatsAppBase, crear_whatsapp
 
 logger = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
@@ -58,6 +61,7 @@ def _cobro_anticipo(db: Session, cita: Cita) -> Optional[Cobro]:
 def _cobro_dict(c: Cobro) -> dict:
     return {
         "id": c.id,
+        "codigo": c.codigo,
         "tipo": c.tipo,
         "concepto": c.concepto,
         "monto": _pesos(c.monto_cts),
@@ -66,6 +70,7 @@ def _cobro_dict(c: Cobro) -> dict:
         "expira_en": _iso_utc(c.expira_en),
         "pagado_en": _iso_utc(c.pagado_en),
         "telefono": c.telefono,
+        "pago_url": f"/p/{c.codigo}" if c.codigo else None,
         "qr_url": f"/api/admin/cobros/{c.id}/qr.svg" if c.canal == "qr" and c.qr_string and c.estado == "pendiente" else None,
     }
 
@@ -78,7 +83,9 @@ def _cita_publica(db: Session, cita: Cita) -> dict:
         "codigo": cita.codigo,
         "estado": cita.estado,
         "servicio": servicio.nombre if servicio else "",
+        "duracion_min": servicio.duracion_min if servicio else None,
         "inicio": cita.inicio.isoformat(),
+        "fin": cita.fin.isoformat(),
         "precio": _pesos(cita.precio_cts),
         "anticipo": _pesos(cita.anticipo_cts),
         "pago": "total" if cita.pago_total else "anticipo",
@@ -119,6 +126,8 @@ def crear_app(
     session_factory: Optional[sessionmaker[Session]] = None,
     llm: Optional[LLMBase] = None,
     telegram: Optional[TelegramBase] = None,
+    whatsapp: Optional[WhatsAppBase] = None,
+    sms: Optional[SMSBase] = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -141,14 +150,28 @@ def crear_app(
         llm = crear_llm(settings)
     if telegram is None and settings.telegram_bot_token:
         telegram = TelegramCliente(settings.telegram_bot_token)
+    if whatsapp is None:
+        whatsapp = crear_whatsapp(settings)
+    if sms is None:
+        sms = crear_sms(settings)
+
+    def _on_cobro_creado_wa(db: Session, cobro: Cobro, tel_cliente: Optional[str]) -> None:
+        if sms is not None and cobro.canal == "qr" and tel_cliente:
+            sms_svc.notificar_cobro_link(db, settings, sms, cobro, tel_cliente)
+
     bot = tg_bot.Bot(settings, pey, telegram, session_factory, llm) if telegram is not None else None
+    bot_wa = wa_bot.BotWhatsApp(settings, pey, whatsapp, session_factory, llm, on_cobro_creado=_on_cobro_creado_wa) if whatsapp is not None else None
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         Base.metadata.create_all(engine)
-        if settings.sembrar_demo:
-            with session_factory() as db:
+        with session_factory() as db:
+            if settings.sembrar_demo:
                 sembrar_demo(db)
+            if bot_wa is not None:
+                wa_bot.asegurar_dueno_preconfigurado(db, settings)
+            if sms is not None:
+                sms_svc.inicializar_estado(db, al_final=True)
         if bot is not None and settings.tareas_activas:
             try:  # webhook (Cloud Run) o polling: no pueden convivir
                 if settings.telegram_webhook_url and settings.telegram_webhook_secret:
@@ -159,7 +182,7 @@ def crear_app(
                     logger.error("TELEGRAM_WEBHOOK_URL requiere TELEGRAM_WEBHOOK_SECRET; no se registró el webhook.")
             except ErrorTelegram as exc:
                 logger.warning("No se pudo configurar el webhook de Telegram: %s", exc)
-        tareas = iniciar_tareas(session_factory, settings, pey, llm, bot) if settings.tareas_activas else []
+        tareas = iniciar_tareas(session_factory, settings, pey, llm, bot, bot_wa, sms) if settings.tareas_activas else []
         try:
             yield
         finally:
@@ -172,6 +195,9 @@ def crear_app(
     app.state.llm = llm
     app.state.session_factory = session_factory
     app.state.bot = bot
+    app.state.bot_wa = bot_wa
+    app.state.whatsapp = whatsapp
+    app.state.sms = sms
 
     def get_db():
         db = session_factory()
@@ -228,6 +254,10 @@ def crear_app(
     @app.get("/panel", include_in_schema=False)
     def pagina_panel():
         return FileResponse(STATIC / "panel.html")
+
+    @app.get("/p/{codigo}", include_in_schema=False)
+    def pagina_pago_publico(codigo: str):
+        return FileResponse(STATIC / "pagar.html")
 
     @app.get("/health")
     def health():
@@ -334,6 +364,42 @@ def crear_app(
         segno.make(cobro.qr_string, error="m").save(buf, kind="svg", scale=7, border=2, dark="#0c0c0d", light="#f4efe6")
         return Response(content=buf.getvalue(), media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 
+    # ---------------------------------------------- pago público corto (/p/{codigo}, sin PII)
+    def _cobro_publico(db: Session, codigo: str) -> Cobro:
+        c = db.scalar(select(Cobro).where(Cobro.codigo == codigo, Cobro.tipo != "anticipo"))
+        if c is None:
+            raise HTTPException(404, "Cobro no encontrado.")
+        return c
+
+    @app.get("/api/pagos/{codigo}")
+    def estado_pago_publico(codigo: str, db: Session = Depends(get_db)):
+        c = _cobro_publico(db, codigo)
+        neg = negocio_svc.obtener(db, settings)
+        cuerpo = {
+            "codigo": c.codigo,
+            "negocio_nombre": neg.nombre,
+            "negocio_direccion": neg.direccion,
+            "negocio_telefono": neg.telefono,
+            "tipo": c.tipo,
+            "concepto": c.concepto or "Cobro",
+            "monto": _pesos(c.monto_cts),
+            "canal": c.canal,
+            "estado": c.estado,
+            "expira_en": _iso_utc(c.expira_en),
+            "pagado_en": _iso_utc(c.pagado_en),
+            "qr_url": f"/api/pagos/{c.codigo}/qr.svg" if c.canal == "qr" and c.qr_string and c.estado == "pendiente" else None,
+        }
+        return JSONResponse(content=cuerpo, headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/pagos/{codigo}/qr.svg")
+    def qr_pago_publico(codigo: str, db: Session = Depends(get_db)):
+        c = _cobro_publico(db, codigo)
+        if c.canal != "qr" or not c.qr_string or c.estado != "pendiente":
+            raise HTTPException(404, "No hay un código de pago vigente para este cobro.")
+        buf = io.BytesIO()
+        segno.make(c.qr_string, error="m").save(buf, kind="svg", scale=7, border=2, dark="#0c0c0d", light="#f4efe6")
+        return Response(content=buf.getvalue(), media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
+
     # -------------------------------------------------------------- webhook
     @app.post("/webhooks/pey")
     async def webhook_pey(request: Request):
@@ -364,6 +430,41 @@ def crear_app(
         except ValueError:
             raise HTTPException(400, "Cuerpo inválido.")
         await run_in_threadpool(bot.manejar, update)  # nunca lanza: siempre 200 para que Telegram no reintente en bucle
+        return {"ok": True}
+
+    @app.get("/webhooks/whatsapp", include_in_schema=False)
+    def webhook_whatsapp_verificar(
+        hub_mode: str = Query(default="", alias="hub.mode"),
+        hub_verify_token: str = Query(default="", alias="hub.verify_token"),
+        hub_challenge: str = Query(default="", alias="hub.challenge"),
+    ):
+        if (
+            bot_wa is None
+            or not settings.whatsapp_verify_token
+            or hub_mode != "subscribe"
+            or not hmac.compare_digest(hub_verify_token, settings.whatsapp_verify_token)
+        ):
+            raise HTTPException(403, "Verificación de webhook inválida.")
+        return Response(content=hub_challenge, media_type="text/plain")
+
+    @app.post("/webhooks/whatsapp", include_in_schema=False)
+    async def webhook_whatsapp(request: Request):
+        if bot_wa is None or whatsapp is None:
+            raise HTTPException(401, "No autorizado.")
+        raw = await request.body()
+        headers = dict(request.headers)
+        try:
+            whatsapp.verificar_firma(raw, headers)
+        except ErrorFirmaWhatsApp as exc:
+            logger.warning("Webhook de WhatsApp rechazado por firma: %s", exc)
+            raise HTTPException(401, "Firma inválida.")
+        try:
+            payload = await request.json()
+        except ValueError:
+            raise HTTPException(400, "Cuerpo inválido.")
+        if not isinstance(payload, dict):
+            raise HTTPException(400, "Cuerpo inválido.")
+        await run_in_threadpool(bot_wa.manejar_webhook, payload)
         return {"ok": True}
 
     # --------------------------------------------------------------- admin
@@ -456,6 +557,40 @@ def crear_app(
         tg_bot.desvincular(db)
         return {"vinculado": False}
 
+    # ------------------------------------------- asistente de WhatsApp del dueño
+    @app.get("/api/admin/whatsapp", dependencies=[Depends(exigir_admin)])
+    def admin_whatsapp(db: Session = Depends(get_db)):
+        dueno = wa_bot.dueno_vinculado(db)
+        return {
+            "disponible": bot_wa is not None,
+            "proveedor": whatsapp.proveedor if whatsapp is not None else "ninguno",
+            "vinculado": dueno is not None,
+            "telefono_enmascarado": sms_svc.enmascarar_telefono(dueno.telefono) if dueno is not None else None,
+            "asistente": settings.asistente_nombre,
+            "ventana_24h_activa": wa_bot.ventana_24h_activa(dueno),
+        }
+
+    @app.post("/api/admin/whatsapp/codigo", dependencies=[Depends(exigir_admin)])
+    def admin_whatsapp_codigo(db: Session = Depends(get_db)):
+        if bot_wa is None:
+            raise HTTPException(503, "WhatsApp no está configurado (define WHATSAPP_PROVEEDOR y credenciales).")
+        codigo, expira = wa_bot.generar_codigo(db)
+        return {"codigo": codigo, "expira_en": _iso_utc(expira)}
+
+    @app.delete("/api/admin/whatsapp", dependencies=[Depends(exigir_admin)])
+    def admin_whatsapp_desvincular(db: Session = Depends(get_db)):
+        wa_bot.desvincular(db)
+        return {"vinculado": False}
+
+    # ------------------------------------------- SMS saliente (1 vía) para clientes
+    @app.get("/api/admin/sms", dependencies=[Depends(exigir_admin)])
+    def admin_sms(db: Session = Depends(get_db)):
+        return {
+            "disponible": sms is not None,
+            "proveedor": sms.proveedor if sms is not None else "ninguno",
+            "recientes": sms_svc.ultimos_envios(db, 10),
+        }
+
     # ------------------------------------------- cobros del dueño (saldo / extra)
     class CobroDuenoIn(BaseModel):
         tipo: str = Field(pattern="^(saldo|extra)$")
@@ -484,6 +619,8 @@ def crear_app(
             telefono = cita.cliente_contacto.strip()
         monto_cts = None if cuerpo.monto is None else int(round(cuerpo.monto * 100))
         cobro = cobros_dueno.crear(db, pey, settings, cita, cuerpo.tipo, monto_cts, cuerpo.concepto, cuerpo.canal, telefono)
+        if sms is not None and cobro.canal == "qr":
+            sms_svc.notificar_cobro_link(db, settings, sms, cobro, telefono or cita.cliente_contacto)
         return _cobro_dict(cobro)
 
     @app.post("/api/admin/cobros-libres", status_code=201, dependencies=[Depends(exigir_admin)])
@@ -491,6 +628,8 @@ def crear_app(
         cobro = cobros_dueno.crear_libre(
             db, pey, settings, int(round(cuerpo.monto * 100)), cuerpo.concepto, cuerpo.canal, cuerpo.telefono, origen="panel"
         )
+        if sms is not None and cobro.canal == "qr" and cuerpo.telefono:
+            sms_svc.notificar_cobro_link(db, settings, sms, cobro, cuerpo.telefono)
         return _cobro_dict(cobro)
 
     @app.get("/api/admin/cobros-libres", dependencies=[Depends(exigir_admin)])

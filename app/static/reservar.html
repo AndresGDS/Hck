@@ -56,6 +56,11 @@
   .pago{text-align:center}
   .pago img{width:min(290px,78vw);border-radius:20px;background:#fff;padding:12px;box-shadow:var(--sh)}
   .timer{font-variant-numeric:tabular-nums;color:var(--lav-d);font-size:24px;font-weight:800}
+  .trust-pill{display:inline-flex;align-items:center;gap:6px;background:var(--mint);color:var(--mint-d);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:700;margin:0 0 16px}
+  .hint{display:block;color:var(--muted);font-size:12px;margin-top:5px;line-height:1.35}
+  .final-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+  button.mint{background:var(--mint);border:0;color:var(--mint-d);border-radius:14px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer;transition:transform .15s}
+  button.mint:hover{transform:translateY(-1px)}
   .ok{color:var(--mint-d)}
   .chat{background:var(--card);border-radius:22px;padding:18px;margin:0 0 16px;box-shadow:var(--sh)}
   .chat .hilo{max-height:270px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin:10px 0}
@@ -93,7 +98,7 @@
     <section><h2><span class="num">3</span>Tus datos</h2>
       <div class="row">
         <div><label for="nombre">Nombre</label><input id="nombre" maxlength="120" autocomplete="name"></div>
-        <div><label for="contacto">Correo o teléfono</label><input id="contacto" maxlength="120" autocomplete="email"></div>
+        <div><label for="contacto">Correo o teléfono</label><input id="contacto" maxlength="120" autocomplete="email"><small class="hint">Si dejas tu celular (10 dígitos), te enviaremos la confirmación por SMS.</small></div>
       </div>
       <div class="resumen" id="resumen">
         <p>Elige un servicio y un horario para ver cuánto pagar.</p>
@@ -107,8 +112,9 @@
     <section class="pago">
       <div class="kicker">Paso final</div>
       <h2 id="pago-titulo">Escanea para apartar tu cita</h2>
-      <p class="lede" style="margin:0 auto 18px" id="pago-detalle"></p>
-      <img id="qr" alt="Código QR de pago">
+      <p class="lede" style="margin:0 auto 12px" id="pago-detalle"></p>
+      <div class="trust-pill">CoDi · $0 comisión · Confirmación automática</div>
+      <div><img id="qr" alt="Código QR de pago"></div>
       <p class="big" id="pago-monto"></p>
       <p class="timer" id="timer"></p>
       <p class="lede" style="margin:0 auto">Abre la app de tu banco, escanea el código y autoriza el pago. Esta pantalla se actualiza sola.</p>
@@ -121,7 +127,11 @@
       <div class="kicker" id="final-kicker"></div>
       <h1 id="final-titulo"></h1>
       <p class="lede" style="margin:0 auto 24px" id="final-detalle"></p>
-      <button class="ghost" id="otra">Hacer otra reserva</button>
+      <div class="final-actions">
+        <button class="mint hidden" id="btn-ics" type="button">Agregar a mi calendario (.ics)</button>
+        <button class="ghost hidden" id="btn-copiar-codigo" type="button">Copiar código</button>
+        <button class="ghost" id="otra" type="button">Hacer otra reserva</button>
+      </div>
     </section>
   </div>
 
@@ -131,7 +141,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const chat = { mensajes: [], ocupado: false, propuesta: null, disponible: false };
-const estado = { pago: "anticipo", servicio: null, hora: null, detalle: null, codigo: null, timer: null, poll: null, vence: null };
+const estado = { pago: "anticipo", servicio: null, hora: null, detalle: null, codigo: null, timer: null, poll: null, vence: null, confirmada: null, negocio: null };
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 function guardar(k, v) { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch (_) {} }
@@ -148,6 +158,7 @@ function fechaLocalISO(d) { const z = (n) => String(n).padStart(2, "0"); return 
 async function cargarNegocio() {
   try {
     const n = await api("/api/negocio");
+    estado.negocio = n;
     $("negocio").textContent = n.nombre; document.title = n.titulo + " · " + n.nombre;
     $("titulo").textContent = n.titulo; $("descripcion").textContent = n.descripcion; $("lbl-servicio").textContent = n.etiqueta_servicio;
     const extra = [n.direccion, n.telefono].filter(Boolean).join(" · "); $("contacto-negocio").textContent = extra;
@@ -204,10 +215,96 @@ function actualizar() {
 }
 function mostrar(vista) { $("chat").classList.toggle("hidden", vista !== "reserva" || !chat.disponible); ["reserva", "pago", "final"].forEach((v) => $(v).classList.toggle("hidden", v !== vista)); window.scrollTo(0, 0); }
 function terminarSeguimiento() { clearInterval(estado.timer); clearInterval(estado.poll); estado.timer = estado.poll = null; }
-function pintarFinal(kicker, titulo, detalle, cls) {
+function pintarFinal(kicker, titulo, detalle, cls, citaConfirmada) {
   terminarSeguimiento(); guardar("aparta_codigo", null);
+  estado.confirmada = citaConfirmada || null;
+  const esOk = !!estado.confirmada;
+  $("btn-ics").classList.toggle("hidden", !esOk);
+  $("btn-copiar-codigo").classList.toggle("hidden", !esOk);
+  $("btn-copiar-codigo").textContent = "Copiar código";
   $("final-kicker").textContent = kicker; $("final-kicker").className = "kicker " + (cls || "");
   $("final-titulo").textContent = titulo; $("final-detalle").textContent = detalle; mostrar("final");
+}
+function icsEscape(s) {
+  return String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+}
+function icsStampUTC(d) {
+  const z = (n) => String(n).padStart(2, "0");
+  return d.getUTCFullYear() + z(d.getUTCMonth() + 1) + z(d.getUTCDate()) + "T" + z(d.getUTCHours()) + z(d.getUTCMinutes()) + z(d.getUTCSeconds()) + "Z";
+}
+function icsLocalFromISO(iso, addMin) {
+  const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);
+  if (!m) return icsStampUTC(new Date(Date.now() + (addMin || 0) * 60000));
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6] || 0));
+  if (addMin) d.setMinutes(d.getMinutes() + addMin);
+  const z = (n) => String(n).padStart(2, "0");
+  return d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + "T" + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds());
+}
+function descargarICS() {
+  const c = estado.confirmada;
+  if (!c) return;
+  const neg = estado.negocio || {};
+  const dur = (c.duracion_min && Number(c.duracion_min)) || (estado.servicio && Number(estado.servicio.duracion_min)) || 60;
+  const dtStart = icsLocalFromISO(c.inicio, 0);
+  const dtEnd = c.fin ? icsLocalFromISO(c.fin, 0) : icsLocalFromISO(c.inicio, dur);
+  const summary = c.servicio + (neg.nombre ? " · " + neg.nombre : "");
+  const location = [neg.nombre, neg.direccion].filter(Boolean).join(" - ");
+  const desc = [
+    "Cita confirmada en " + (neg.nombre || "Aparta"),
+    "Servicio: " + c.servicio,
+    "Código: " + c.codigo,
+    c.pago === "total" ? "Pagado completo: $" + c.cobrado_ahora + " MXN" : "Anticipo pagado: $" + c.cobrado_ahora + " MXN · Saldo en el local: $" + c.saldo_local + " MXN"
+  ];
+  if (neg.telefono) desc.push("Teléfono: " + neg.telefono);
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Aparta//Reservas//ES",
+    "CALSCALE:GREGORIAN",
+    "BEGIN:VEVENT",
+    "UID:" + icsEscape(c.codigo) + "@aparta",
+    "DTSTAMP:" + icsStampUTC(new Date()),
+    "DTSTART:" + dtStart,
+    "DTEND:" + dtEnd,
+    "SUMMARY:" + icsEscape(summary),
+    location ? "LOCATION:" + icsEscape(location) : "",
+    "DESCRIPTION:" + icsEscape(desc.join("\n")),
+    "END:VEVENT",
+    "END:VCALENDAR"
+  ].filter(Boolean);
+  const blob = new Blob([lines.join("\r\n") + "\r\n"], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "cita-aparta.ics";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function copiarCodigo() {
+  const c = estado.confirmada;
+  if (!c || !c.codigo) return;
+  const btn = $("btn-copiar-codigo");
+  clearTimeout(btn._t);
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(c.codigo);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = c.codigo;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    btn.textContent = "Copiado";
+  } catch (_) {
+    btn.textContent = "No se pudo copiar";
+  }
+  btn._t = setTimeout(() => { btn.textContent = "Copiar código"; }, 2000);
 }
 function fmtFecha(iso) { const [f, h] = iso.split("T"); return f + " a las " + h.slice(0, 5); }
 
@@ -219,7 +316,7 @@ function reloj() {
 async function seguir() {
   try {
     const c = await api("/api/citas/" + estado.codigo);
-    if (c.estado === "CONFIRMADA") return pintarFinal("Cita confirmada", "Listo, estás apartado.", c.servicio + " · " + fmtFecha(c.inicio) + ". " + (c.pago === "total" ? "Pagado completo: $" + c.cobrado_ahora + ". No debes nada al llegar." : "Anticipo recibido: $" + c.cobrado_ahora + ". Pagas $" + c.saldo_local + " en el local.") + " Código: " + c.codigo, "ok");
+    if (c.estado === "CONFIRMADA") return pintarFinal("Cita confirmada", "Listo, estás apartado.", c.servicio + " · " + fmtFecha(c.inicio) + ". " + (c.pago === "total" ? "Pagado completo: $" + c.cobrado_ahora + ". No debes nada al llegar." : "Anticipo recibido: $" + c.cobrado_ahora + ". Pagas $" + c.saldo_local + " en el local.") + " Código: " + c.codigo, "ok", c);
     if (c.estado === "EXPIRADA") return pintarFinal("Tiempo agotado", "El horario se liberó.", "No recibimos el pago a tiempo. Si ya pagaste, tu pago se está revisando; de lo contrario, elige otro horario.");
     if (c.estado === "REVISION_MANUAL") return pintarFinal("En revisión", "Estamos revisando tu pago.", "Recibimos un pago que no coincide con el monto esperado. El negocio te contactará. Código: " + c.codigo);
     if (["CANCELADA", "FALLIDA"].includes(c.estado)) return pintarFinal("Reserva cancelada", "Esta reserva ya no está activa.", "Puedes hacer una nueva.");
@@ -227,6 +324,7 @@ async function seguir() {
 }
 function iniciarPago(c) {
   estado.codigo = c.codigo; guardar("aparta_codigo", c.codigo);
+  $("simular").disabled = false;
   $("pago-detalle").textContent = c.servicio + " · " + fmtFecha(c.inicio);
   $("pago-monto").textContent = "$" + c.cobrado_ahora + " MXN" + (c.pago === "total" ? " · pago completo" : " · anticipo");
   $("qr").src = c.qr_url + "?t=" + Date.now();
@@ -291,7 +389,9 @@ async function reanudar() {
   $("fecha").addEventListener("change", () => { estado.hora = null; cargarHorarios(); actualizar(); });
   ["nombre", "contacto"].forEach((i) => $(i).addEventListener("input", actualizar));
   $("apartar").addEventListener("click", apartar);
-  $("otra").addEventListener("click", () => { estado.hora = null; mostrar("reserva"); cargarHorarios(); actualizar(); });
+  $("otra").addEventListener("click", () => { estado.hora = null; estado.confirmada = null; mostrar("reserva"); cargarHorarios(); actualizar(); });
+  $("btn-ics").addEventListener("click", descargarICS);
+  $("btn-copiar-codigo").addEventListener("click", copiarCodigo);
   fetch("/demo/estado").then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.demo) { $("demo").classList.remove("hidden"); $("simular").addEventListener("click", async () => { $("simular").disabled = true; try { await api("/demo/pagar/" + estado.codigo, { method: "POST" }); } catch (e) { mostrarError(e.message); } }); } }).catch(() => {});
   iniciarChat(); cargarNegocio(); cargarServicios().then(reanudar).catch((e) => mostrarError(e.message));
 })();

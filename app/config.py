@@ -57,6 +57,9 @@ class Settings(BaseSettings):
     intervalo_expiracion_seg: int = Field(default=15, ge=2)
     espera_extra_si_pey_falla_seg: int = Field(default=300, ge=0)
 
+    # URL pública de la app (para generar links cortos /p/{codigo} en SMS y WhatsApp)
+    public_base_url: str = ""
+
     # Asistente de Telegram del dueño (opcional). El token SOLO por variable de entorno.
     telegram_bot_token: str = ""
     telegram_webhook_url: str = ""  # si se define, Telegram llama a esta URL (Cloud Run); si no, el bot consulta por polling
@@ -65,6 +68,29 @@ class Settings(BaseSettings):
     telegram_resumen_hora: str = Field(default="08:00", pattern=r"^\d{2}:\d{2}$")
     telegram_propuesta_vigencia_seg: int = Field(default=120, ge=30, le=900)
     intervalo_avisos_seg: int = Field(default=5, ge=2)
+
+    # Asistente de WhatsApp del dueño (Meta Cloud API o Kapso). Credenciales SOLO por variables de entorno.
+    whatsapp_proveedor: str = Field(default="ninguno", pattern="^(ninguno|meta|kapso)$")
+    whatsapp_token: str = ""
+    whatsapp_phone_number_id: str = ""
+    whatsapp_app_secret: str = ""  # Meta: verificación HMAC-SHA256 (X-Hub-Signature-256)
+    whatsapp_verify_token: str = ""  # Meta: verificación GET hub.challenge
+    whatsapp_webhook_secret: str = ""  # Kapso: verificación HMAC del webhook
+    whatsapp_api_version: str = "v21.0"
+    whatsapp_kapso_url: str = "https://api.kapso.ai"
+    whatsapp_dueno_telefono: str = ""  # opcional: 10 dígitos MX para pre-vincular al dueño
+    whatsapp_template_aviso: str = ""  # opcional: plantilla Utility de Meta para avisos fuera de ventana 24h
+    whatsapp_http_timeout: float = Field(default=15.0, gt=0)
+    whatsapp_propuesta_vigencia_seg: int = Field(default=120, ge=30, le=900)
+
+    # SMS saliente (1 vía) para clientes/pacientes: confirmaciones, links de pago y recibos.
+    sms_proveedor: str = Field(default="ninguno", pattern="^(ninguno|smsmasivos|twilio)$")
+    sms_api_key: str = ""  # SMSMasivos apikey | Twilio Account SID
+    sms_api_secret: str = ""  # Twilio Auth Token (opcional en SMSMasivos)
+    sms_from: str = ""  # Twilio número remitente E.164 (+52... / +1...)
+    sms_codigo_pais: str = "52"
+    sms_http_timeout: float = Field(default=10.0, gt=0)
+    intervalo_sms_seg: int = Field(default=5, ge=2)
 
     # Promociones sugeridas (siempre las acepta o rechaza el dueño)
     promo_descuento_max_pct: int = Field(default=20, ge=5, le=50)

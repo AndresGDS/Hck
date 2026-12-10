@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Pago CoDi · Aparta</title>
+<style>
+  :root{--bg:#fdf7f1;--card:#ffffff;--line:#f0e6dc;--ink:#3b3548;--muted:#8a8398;--peach:#ffcfb8;--peach-d:#f29d7c;--mint:#cdeedd;--mint-d:#3f8c6b;--lav:#e4dcf7;--lav-d:#7563b8;--sky:#d6e8f8;--sky-d:#3d6f9b;--rose:#fbd5dc;--rose-d:#c9566b;--sun:#fff0c2;--sun-d:#8a6d10;--sh:0 6px 24px rgba(120,90,70,.08)}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;color:var(--ink);font:16px/1.55 ui-rounded,"SF Pro Rounded","Nunito","Quicksand","Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;background:
+     radial-gradient(520px 360px at 8% -4%,#ffe6d6 0%,transparent 70%),
+     radial-gradient(480px 340px at 100% 6%,#e6defa 0%,transparent 70%),
+     radial-gradient(520px 380px at 50% 105%,#d9f1e5 0%,transparent 70%),var(--bg);background-attachment:fixed}
+  .wrap{max-width:540px;margin:0 auto;padding:30px 16px 64px}
+  section{background:var(--card);border-radius:24px;padding:28px 22px 26px;box-shadow:var(--sh);text-align:center}
+  h1,h2{font-weight:800;letter-spacing:-.02em;margin:0}
+  h1{font-size:clamp(24px,6vw,32px);line-height:1.15;margin:10px 0 6px}
+  .kicker{display:inline-block;background:var(--lav);color:var(--lav-d);border-radius:999px;padding:4px 14px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+  .kicker.ok{background:var(--mint);color:var(--mint-d)}
+  .kicker.warn{background:var(--sun);color:var(--sun-d)}
+  .kicker.err{background:var(--rose);color:var(--rose-d)}
+  .trust{display:inline-flex;align-items:center;gap:6px;background:var(--mint);color:var(--mint-d);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:700;margin:8px 0 18px}
+  .big{font-size:clamp(34px,9vw,46px);font-weight:800;color:var(--peach-d);line-height:1.1;margin:8px 0 4px}
+  .big.ok{color:var(--mint-d)}
+  .lede{color:var(--muted);max-width:40ch;margin:8px auto 0;font-size:15px}
+  .qr-frame{display:inline-block;background:#fff;padding:14px;border-radius:22px;border:2px solid var(--line);box-shadow:var(--sh);margin:6px 0 14px}
+  .qr-frame img{display:block;width:min(280px,72vw);height:auto;border-radius:12px}
+  .push-box{background:linear-gradient(135deg,#fff3e9,#f3ecff);border-radius:18px;padding:18px;margin:12px 0 16px;text-align:left}
+  .push-box strong{display:block;font-size:16px;margin-bottom:4px;color:var(--ink)}
+  .push-box p{margin:0;font-size:14px;color:var(--muted)}
+  .timer{font-variant-numeric:tabular-nums;color:var(--lav-d);font-size:22px;font-weight:800;margin:8px 0 14px}
+  .steps{background:#fffaf6;border-radius:16px;padding:14px 16px;margin:14px 0 0;text-align:left;font-size:14px;color:var(--ink)}
+  .steps ol{margin:6px 0 0;padding-left:20px;color:var(--muted)}
+  .steps li{margin:4px 0}
+  .check{width:64px;height:64px;border-radius:50%;background:var(--mint);color:var(--mint-d);display:inline-grid;place-items:center;font-size:32px;font-weight:800;margin:0 auto 12px}
+  .detalle-box{background:linear-gradient(135deg,#eefaf3,#f3ecff);border-radius:18px;padding:16px 18px;margin:16px 0 0;text-align:left;font-size:14px}
+  .detalle-box div{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid rgba(120,90,70,.08)}
+  .detalle-box div:first-child{border-top:0}
+  .detalle-box span{color:var(--muted)}
+  .detalle-box strong{color:var(--ink);text-align:right}
+  .msg{border-radius:14px;padding:12px 14px;margin:18px 0 0;font-size:14px}
+  .msg.info{background:var(--sun);color:var(--sun-d)}
+  .msg.err{background:var(--rose);color:var(--rose-d)}
+  button.ghost{background:var(--lav);border:0;color:var(--lav-d);border-radius:14px;padding:10px 18px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;margin-top:8px;transition:transform .15s}
+  button.ghost:hover:not(:disabled){transform:translateY(-1px)}
+  button.ghost:disabled{opacity:.6;cursor:not-allowed}
+  .hidden{display:none}
+  footer{color:var(--muted);font-size:12px;margin-top:22px;text-align:center;line-height:1.5}
+  @media(max-width:440px){.wrap{padding:18px 12px 48px} section{padding:22px 16px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section id="vista-cargando">
+    <div class="kicker">CoDi</div>
+    <h1>Cargando tu pago…</h1>
+    <p class="lede">Un momento mientras consultamos los detalles.</p>
+  </section>
+
+  <section id="vista-pendiente" class="hidden">
+    <div class="kicker" id="p-negocio"></div>
+    <h1 id="p-concepto"></h1>
+    <div class="big" id="p-monto"></div>
+    <div class="trust">CoDi · $0 comisión · Directo al negocio</div>
+
+    <div id="p-qr-wrap" class="hidden">
+      <div class="qr-frame"><img id="p-qr" alt="Código QR CoDi para pagar"></div>
+    </div>
+
+    <div id="p-push-wrap" class="push-box hidden">
+      <strong>Solicitud enviada a tu banco</strong>
+      <p>Abre la app de tu banco en tu celular y autoriza la notificación de cobro CoDi. Esta pantalla se actualiza sola en cuanto se confirme.</p>
+    </div>
+
+    <div class="timer" id="p-timer"></div>
+
+    <div class="steps" id="p-pasos-qr">
+      <strong>Cómo pagar con CoDi:</strong>
+      <ol>
+        <li>Abre la app de tu banco y elige <b>CoDi</b> o <b>Pagar con QR</b>.</li>
+        <li>Escanea el código que aparece arriba y verifica el monto.</li>
+        <li>Autoriza la transferencia. Esta página confirmará tu pago automáticamente.</li>
+      </ol>
+    </div>
+
+    <div class="msg err hidden" id="p-error"></div>
+
+    <div class="msg info hidden" id="p-demo">
+      <div id="p-demo-txt">Modo demo: este cobro es simulado.</div>
+      <button class="ghost" id="p-simular" type="button">Modo demo: Simular que ya pagué</button>
+    </div>
+  </section>
+
+  <section id="vista-pagado" class="hidden">
+    <div class="check" aria-hidden="true">✓</div>
+    <div><span class="kicker ok">Pago confirmado</span></div>
+    <h1>¡Listo, pago recibido!</h1>
+    <div class="big ok" id="ok-monto"></div>
+    <p class="lede" id="ok-sub"></p>
+    <div class="detalle-box" id="ok-detalles"></div>
+  </section>
+
+  <section id="vista-estado" class="hidden">
+    <div class="kicker" id="e-kicker"></div>
+    <h1 id="e-titulo"></h1>
+    <p class="lede" id="e-detalle"></p>
+    <div class="detalle-box hidden" id="e-meta"></div>
+  </section>
+
+  <footer>
+    <div id="pie-negocio" style="margin-bottom:4px"></div>
+    Transferencia bancaria directa al negocio mediante CoDi. Sin comisiones ni intermediarios.
+  </footer>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const partes = window.location.pathname.split("/").filter(Boolean);
+const CODIGO = partes.length ? partes[partes.length - 1] : "";
+
+const estado = {
+  poll: null,
+  timer: null,
+  venceMs: null,
+  qrCargado: null,
+  esDemo: false,
+  actual: null,
+};
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function mostrarVista(id) {
+  ["vista-cargando", "vista-pendiente", "vista-pagado", "vista-estado"].forEach((v) => {
+    $(v).classList.toggle("hidden", v !== id);
+  });
+}
+
+function detener() {
+  if (estado.poll) { clearInterval(estado.poll); estado.poll = null; }
+  if (estado.timer) { clearInterval(estado.timer); estado.timer = null; }
+}
+
+function urlSegura(u) {
+  return typeof u === "string" && (u.startsWith("/") || u.startsWith("https://") || u.startsWith("http://"));
+}
+
+function fmtMonto(m) {
+  const n = Number(m);
+  if (!Number.isFinite(n)) return "$" + String(m || "0") + " MXN";
+  return "$" + n.toFixed(2).replace(/\.00$/, "") + " MXN";
+}
+
+function fmtFechaHora(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  return d.toLocaleString("es-MX", { dateStyle: "medium", timeStyle: "short" });
+}
+
+function actualizarPie(d) {
+  if (!d) return;
+  const info = [d.negocio_nombre, d.negocio_direccion, d.negocio_telefono].filter(Boolean).join(" · ");
+  $("pie-negocio").textContent = info;
+  if (d.negocio_nombre) document.title = "Pago CoDi · " + d.negocio_nombre;
+}
+
+function actualizarReloj() {
+  if (!estado.venceMs) { $("p-timer").textContent = ""; return; }
+  const s = Math.max(0, Math.round((estado.venceMs - Date.now()) / 1000));
+  const mm = String(Math.floor(s / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  $("p-timer").textContent = s > 0 ? "Vence en " + mm + ":" + ss : "00:00 · Verificando…";
+}
+
+function actualizarDemoVisibilidad() {
+  const mostrar = estado.esDemo && estado.actual && estado.actual.estado === "pendiente" && estado.actual.canal === "qr";
+  $("p-demo").classList.toggle("hidden", !mostrar);
+}
+
+function agregarFila(cont, etiqueta, valor) {
+  if (!valor) return;
+  const row = el("div");
+  row.append(el("span", "", etiqueta), el("strong", "", valor));
+  cont.append(row);
+}
+
+function pintarPendiente(d) {
+  $("p-negocio").textContent = d.negocio_nombre || "Pago con CoDi";
+  $("p-concepto").textContent = d.concepto || "Pago al negocio";
+  $("p-monto").textContent = fmtMonto(d.monto);
+
+  const esPush = d.canal === "push" || !d.qr_url;
+  $("p-qr-wrap").classList.toggle("hidden", esPush);
+  $("p-pasos-qr").classList.toggle("hidden", esPush);
+  $("p-push-wrap").classList.toggle("hidden", !esPush);
+
+  if (!esPush && urlSegura(d.qr_url)) {
+    if (estado.qrCargado !== d.qr_url) {
+      estado.qrCargado = d.qr_url;
+      $("p-qr").src = d.qr_url + (d.qr_url.includes("?") ? "&" : "?") + "t=" + Date.now();
+    }
+  }
+
+  estado.venceMs = d.expira_en ? new Date(d.expira_en).getTime() : null;
+  actualizarReloj();
+  if (!estado.timer && estado.venceMs) {
+    estado.timer = setInterval(actualizarReloj, 1000);
+  }
+  actualizarDemoVisibilidad();
+  mostrarVista("vista-pendiente");
+}
+
+function pintarPagado(d) {
+  detener();
+  $("ok-monto").textContent = fmtMonto(d.monto);
+  $("ok-sub").textContent = d.negocio_nombre
+    ? "Tu pago a " + d.negocio_nombre + " quedó registrado correctamente."
+    : "Tu pago quedó registrado correctamente.";
+  const box = $("ok-detalles");
+  box.replaceChildren();
+  agregarFila(box, "Negocio", d.negocio_nombre || "");
+  agregarFila(box, "Concepto", d.concepto || "Pago CoDi");
+  agregarFila(box, "Monto", fmtMonto(d.monto));
+  agregarFila(box, "Confirmado", fmtFechaHora(d.pagado_en) || "Ahora mismo");
+  agregarFila(box, "Referencia", d.codigo || CODIGO);
+  mostrarVista("vista-pagado");
+}
+
+function pintarEstadoFinal(kicker, cls, titulo, detalle, d) {
+  detener();
+  $("e-kicker").textContent = kicker;
+  $("e-kicker").className = "kicker" + (cls ? " " + cls : "");
+  $("e-titulo").textContent = titulo;
+  $("e-detalle").textContent = detalle;
+  const meta = $("e-meta");
+  meta.replaceChildren();
+  if (d && (d.negocio_nombre || d.concepto || d.monto)) {
+    agregarFila(meta, "Negocio", d.negocio_nombre || "");
+    agregarFila(meta, "Concepto", d.concepto || "");
+    if (d.monto !== undefined && d.monto !== null) agregarFila(meta, "Monto", fmtMonto(d.monto));
+    meta.classList.remove("hidden");
+  } else {
+    meta.classList.add("hidden");
+  }
+  mostrarVista("vista-estado");
+}
+
+function renderizar(d) {
+  estado.actual = d;
+  actualizarPie(d);
+  if (d.estado === "pendiente") return pintarPendiente(d);
+  if (d.estado === "pagado") return pintarPagado(d);
+  if (d.estado === "expirado") {
+    return pintarEstadoFinal(
+      "Enlace vencido", "warn",
+      "Este enlace de pago expiró",
+      "El tiempo para completar el pago terminó. Si aún deseas pagar, pídele al negocio que te genere un nuevo enlace.",
+      d
+    );
+  }
+  if (d.estado === "cancelado") {
+    return pintarEstadoFinal(
+      "Cobro cancelado", "",
+      "Este cobro ya no está activo",
+      "El negocio canceló esta solicitud de pago. Si tienes dudas, comunícate directamente con el negocio.",
+      d
+    );
+  }
+  if (d.estado === "monto_distinto") {
+    return pintarEstadoFinal(
+      "En revisión", "warn",
+      "Estamos revisando tu pago",
+      "Recibimos una transferencia con un monto distinto al solicitado. El negocio lo revisará y te contactará pronto.",
+      d
+    );
+  }
+  if (d.estado === "fallido") {
+    return pintarEstadoFinal(
+      "No completado", "err",
+      "El pago no pudo completarse",
+      "No fue posible confirmar la operación. Pídele un nuevo enlace al negocio para intentarlo de nuevo.",
+      d
+    );
+  }
+  pintarEstadoFinal(
+    "Aviso", "",
+    "Estado del cobro actualizado",
+    "Esta solicitud ya no está pendiente de pago. Comunícate con el negocio si necesitas ayuda.",
+    d
+  );
+}
+
+async function consultar() {
+  if (!CODIGO || CODIGO === "p") {
+    pintarEstadoFinal(
+      "Enlace inválido", "err",
+      "No encontramos este cobro",
+      "Revisa que el enlace esté completo o pídele al negocio que te lo vuelva a enviar.",
+      null
+    );
+    return;
+  }
+  try {
+    const r = await fetch("/api/pagos/" + encodeURIComponent(CODIGO));
+    if (r.status === 404) {
+      pintarEstadoFinal(
+        "No encontrado", "err",
+        "No encontramos este cobro",
+        "Es posible que el enlace esté incompleto o ya no exista. Pídele al negocio que te lo envíe de nuevo.",
+        null
+      );
+      return;
+    }
+    if (!r.ok) {
+      if (!estado.actual) {
+        pintarEstadoFinal(
+          "Momento", "warn",
+          "No pudimos cargar el cobro",
+          "Intenta recargar esta página en unos segundos.",
+          null
+        );
+      }
+      return;
+    }
+    const d = await r.json();
+    renderizar(d);
+  } catch (_) {
+    if (!estado.actual) {
+      pintarEstadoFinal(
+        "Sin conexión", "warn",
+        "No pudimos conectarnos",
+        "Revisa tu conexión a internet y recarga esta página.",
+        null
+      );
+    }
+  }
+}
+
+async function verificarDemo() {
+  try {
+    const r = await fetch("/demo/estado");
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d && d.demo) {
+      estado.esDemo = true;
+      actualizarDemoVisibilidad();
+    }
+  } catch (_) {}
+}
+
+$("p-simular").addEventListener("click", async () => {
+  const btn = $("p-simular");
+  const err = $("p-error");
+  err.classList.add("hidden");
+  err.textContent = "";
+  btn.disabled = true;
+  try {
+    const r = await fetch("/demo/pagar-codigo/" + encodeURIComponent(CODIGO), { method: "POST" });
+    if (!r.ok) {
+      let msg = "No se pudo simular el pago.";
+      try { const j = await r.json(); if (j && typeof j.detail === "string") msg = j.detail; } catch (_) {}
+      throw new Error(msg);
+    }
+    await consultar();
+  } catch (e) {
+    err.textContent = e.message || "No se pudo simular el pago.";
+    err.classList.remove("hidden");
+    btn.disabled = false;
+  }
+});
+
+(function init() {
+  verificarDemo();
+  consultar().then(() => {
+    if (estado.actual && estado.actual.estado === "pendiente") {
+      estado.poll = setInterval(consultar, 2000);
+    }
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 """Cliente de LLM (Gemini por REST). La IA redacta e interpreta; NUNCA calcula montos ni decide cobros."""
+import base64
 import json
 import logging
 import re
@@ -21,6 +22,10 @@ class LLMBase(ABC):
     def conversar(self, sistema: str, contenidos: list[dict], herramientas: list[dict], temperatura: float = 0.2) -> dict:
         """Un turno con herramientas. `contenidos` y el resultado usan el formato de Gemini: {"role", "parts": [...]}."""
         raise ErrorLLM("Este LLM no soporta herramientas.")
+
+    def transcribir_audio(self, audio: bytes, mime_type: str = "audio/ogg") -> str:
+        """Transcribe una nota de voz a texto literal. NUNCA ejecuta acciones ni cobra."""
+        raise ErrorLLM("Este LLM no soporta transcripción de audio.")
 
 
 class GeminiLLM(LLMBase):
@@ -71,6 +76,37 @@ class GeminiLLM(LLMBase):
             return {"role": "model", "parts": contenido["parts"]}
         except (KeyError, IndexError) as exc:
             raise ErrorLLM("Respuesta vacía del LLM.") from exc
+
+    def transcribir_audio(self, audio: bytes, mime_type: str = "audio/ogg") -> str:
+        if not audio or len(audio) > 5 * 1024 * 1024:
+            raise ErrorLLM("Audio vacío o demasiado grande (máximo 5 MB).")
+        data = self._llamar(
+            {
+                "contents": [
+                    {
+                        "role": "user",
+                        "parts": [
+                            {
+                                "text": (
+                                    "Transcribe literalmente en español de México lo que dice este audio. "
+                                    "Conserva números y teléfonos exactamente como se escuchan. "
+                                    "Devuelve SOLO el texto transcrito, sin explicaciones ni comillas."
+                                )
+                            },
+                            {"inlineData": {"mimeType": mime_type, "data": base64.b64encode(audio).decode("ascii")}},
+                        ],
+                    }
+                ],
+                "generationConfig": {"temperature": 0.0, "maxOutputTokens": 250},
+            }
+        )
+        try:
+            texto = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"]).strip()
+        except (KeyError, IndexError) as exc:
+            raise ErrorLLM("Respuesta vacía del LLM al transcribir audio.") from exc
+        if not texto:
+            raise ErrorLLM("No se detectó voz en el audio.")
+        return texto[:500]
 
 
 def _minusculas(esquema):
