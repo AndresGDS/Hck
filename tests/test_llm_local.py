@@ -55,7 +55,7 @@ def test_generar_y_errores():
 
 
 def test_proveedor_segun_configuracion():
-    base = dict(pey_webhook_secret="x", pey_api_key="x", admin_token="x")
+    base = dict(pey_webhook_secret="x", pey_api_key="x", admin_token="x", _env_file=None)  # sin leer el .env local
     assert crear_llm(Settings(**base)) is None
     assert isinstance(crear_llm(Settings(**base, gemini_api_key="k")), GeminiLLM)
     assert isinstance(crear_llm(Settings(**base, llm_proveedor="ollama")), OllamaLLM)

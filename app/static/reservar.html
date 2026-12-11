@@ -5,65 +5,69 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aparta tu cita</title>
 <style>
-  :root{--bg:#fdf7f1;--card:#ffffff;--line:#f0e6dc;--ink:#3b3548;--muted:#8a8398;--peach:#ffcfb8;--peach-d:#f29d7c;--mint:#cdeedd;--mint-d:#4f9d7b;--lav:#e4dcf7;--lav-d:#8573c4;--sky:#d6e8f8;--rose:#fbd5dc;--rose-d:#c9566b;--sun:#fff0c2;--accent:#f29d7c;--sh:0 6px 24px rgba(120,90,70,.08)}
+  :root{color-scheme:dark;--bg:#0b0e14;--card:#131824;--card2:#1a2132;--line:#222b3d;--ink:#e8ecf4;--muted:#8d97ab;
+    --accent:#6c8cff;--accent-d:#5174f0;--accent-bg:rgba(108,140,255,.15);--ok:#35c28a;--ok-bg:rgba(53,194,138,.14);--warn:#f2b64a;--warn-bg:rgba(242,182,74,.14);--bad:#f26b7b;--bad-bg:rgba(242,107,123,.14)}
   *{box-sizing:border-box}
-  body{margin:0;color:var(--ink);font:16px/1.55 ui-rounded,"SF Pro Rounded","Nunito","Quicksand","Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;background:
-     radial-gradient(520px 360px at 8% -4%,#ffe6d6 0%,transparent 70%),
-     radial-gradient(480px 340px at 100% 6%,#e6defa 0%,transparent 70%),
-     radial-gradient(520px 380px at 50% 105%,#d9f1e5 0%,transparent 70%),var(--bg);background-attachment:fixed}
-  .wrap{max-width:720px;margin:0 auto;padding:36px 18px 80px}
-  h1,h2{font-weight:800;letter-spacing:-.02em;margin:0}
-  h1{font-size:clamp(32px,7vw,48px);line-height:1.08;margin:8px 0 10px}
-  h2{font-size:19px;margin:0 0 14px;display:flex;align-items:center;gap:10px}
-  .kicker{display:inline-block;background:var(--lav);color:var(--lav-d);border-radius:999px;padding:4px 14px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
-  .lede{color:var(--muted);max-width:54ch;margin:0 0 26px;font-size:17px}
-  section{background:var(--card);border-radius:22px;padding:22px 22px 24px;margin-bottom:16px;box-shadow:var(--sh)}
-  .num{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--peach);color:#8a3f22;font-size:15px;font-weight:800}
+  body{margin:0;color:var(--ink);font:15px/1.55 "Inter","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;
+    background:radial-gradient(700px 380px at 12% -8%,rgba(108,140,255,.12),transparent 70%),radial-gradient(600px 360px at 100% 0,rgba(138,108,255,.09),transparent 70%),var(--bg);background-attachment:fixed}
+  .wrap{max-width:720px;margin:0 auto;padding:22px 18px 80px}
+  h1,h2{font-weight:650;letter-spacing:-.02em;margin:0}
+  h1{font-size:clamp(28px,6vw,40px);line-height:1.12;margin:22px 0 10px}
+  h2{font-size:16px;margin:0 0 16px;display:flex;align-items:center;gap:12px}
+  .bar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:650}
+  .logo{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#6c8cff,#8a6cff);color:#fff;font-size:16px;font-weight:800}
+  .kicker{display:inline-block;background:var(--accent-bg);color:var(--accent);border-radius:999px;padding:4px 13px;font-size:11.5px;font-weight:650;letter-spacing:.07em;text-transform:uppercase}
+  .kicker.ok{background:var(--ok-bg);color:var(--ok)}
+  .lede{color:var(--muted);max-width:54ch;margin:0 0 26px;font-size:16px}
+  section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;margin-bottom:16px}
+  .num{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:9px;background:var(--accent-bg);color:var(--accent);font-size:14px;font-weight:700}
   .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
-  .card{background:#fffaf6;border:2px solid transparent;border-radius:16px;padding:14px 16px;cursor:pointer;text-align:left;color:inherit;font:inherit;transition:transform .18s,box-shadow .18s,border-color .18s;box-shadow:0 2px 10px rgba(120,90,70,.06)}
-  .card:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(120,90,70,.12)}
-  .card.sel{border-color:var(--peach-d);background:#fff1e8}
-  .card b{display:block;font-size:17px}
+  .card{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:14px 16px;cursor:pointer;text-align:left;color:inherit;font:inherit;transition:border-color .15s,background .15s}
+  .card:hover{border-color:#34415d}
+  .card.sel{border-color:var(--accent);background:var(--accent-bg)}
+  .card b{display:block;font-size:15.5px;font-weight:650}
   .card small{color:var(--muted)}
   .slots{display:flex;flex-wrap:wrap;gap:8px}
-  .slot{background:var(--sky);border:0;color:#2f5a80;border-radius:999px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer;transition:transform .15s,background .15s}
-  .slot:hover{transform:scale(1.05)}
-  .slot.sel{background:var(--peach-d);color:#fff;box-shadow:0 4px 12px rgba(242,157,124,.45)}
-  .slot small{display:block;font-size:10px;font-weight:700;color:var(--mint-d);line-height:1.1}
+  .slot{background:var(--card2);border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:8px 15px;font:inherit;font-weight:600;cursor:pointer;transition:border-color .15s,background .15s}
+  .slot:hover{border-color:var(--accent)}
+  .slot.sel{background:var(--accent);border-color:var(--accent);color:#fff}
+  .slot small{display:block;font-size:10px;font-weight:700;color:var(--ok);line-height:1.1}
   .slot.sel small{color:#fff}
-  label{display:block;color:var(--muted);font-size:13px;font-weight:600;margin:12px 0 5px}
-  input{width:100%;background:#fffaf6;border:2px solid var(--line);color:var(--ink);border-radius:14px;padding:11px 14px;font:inherit;transition:border-color .15s,box-shadow .15s}
-  input:focus{outline:none;border-color:var(--peach-d);box-shadow:0 0 0 4px rgba(242,157,124,.18)}
+  label{display:block;color:var(--muted);font-size:12.5px;font-weight:600;margin:12px 0 5px}
+  input{width:100%;background:#0e131c;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:11px 14px;font:inherit;transition:border-color .15s,box-shadow .15s}
+  input::placeholder{color:#5c667a}
+  input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(108,140,255,.18)}
   .row{display:grid;gap:12px;grid-template-columns:1fr 1fr}
   @media(max-width:560px){.row{grid-template-columns:1fr} section{padding:18px}}
-  .resumen{background:linear-gradient(135deg,#fff3e9,#f3ecff);border-radius:18px;padding:16px 18px;margin:18px 0}
+  .resumen{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:18px 0}
   .resumen p{margin:4px 0;color:var(--muted)}
   .resumen strong{color:var(--ink)}
   .pagos{display:grid;gap:12px;grid-template-columns:1fr 1fr;margin-top:12px}
   @media(max-width:420px){.pagos{grid-template-columns:1fr}}
-  .opc{background:#fff;border:2px solid transparent;border-radius:18px;padding:12px 14px;text-align:left;cursor:pointer;font:inherit;color:var(--ink);box-shadow:0 2px 10px rgba(120,90,70,.08);transition:transform .15s,border-color .15s}
-  .opc:hover{transform:translateY(-2px)} .opc.sel{border-color:var(--peach-d);background:#fff1e8}
-  .opc .big{font-size:26px;margin:2px 0} .opc small{color:var(--muted);font-size:12px}
-  .big{font-size:36px;font-weight:800;color:var(--peach-d)}
-  button.cta{background:var(--peach-d);color:#fff;border:0;border-radius:16px;padding:15px 22px;font:700 17px ui-rounded,"SF Pro Rounded","Nunito","Quicksand","Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;cursor:pointer;width:100%;box-shadow:0 8px 20px rgba(242,157,124,.4);transition:transform .15s,box-shadow .15s}
-  button.cta:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 12px 24px rgba(242,157,124,.5)}
-  button.cta:disabled{background:#ecdcd3;box-shadow:none;cursor:not-allowed}
-  button.ghost{background:var(--lav);border:0;color:var(--lav-d);border-radius:14px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer;transition:transform .15s}
-  button.ghost:hover{transform:translateY(-1px)}
-  .msg{border-radius:14px;padding:10px 14px;margin:12px 0;font-size:14px}
-  .msg.err{background:var(--rose);color:#8f2d41}
-  .msg.info{background:var(--sun);color:#7a6420}
+  .opc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;text-align:left;cursor:pointer;font:inherit;color:var(--ink);transition:border-color .15s,background .15s}
+  .opc:hover{border-color:#34415d} .opc.sel{border-color:var(--accent);background:var(--accent-bg)}
+  .opc .big{font-size:24px;margin:2px 0} .opc small{color:var(--muted);font-size:12px}
+  .big{font-size:34px;font-weight:700;color:var(--ink);letter-spacing:-.02em}
+  button.cta{background:var(--accent);color:#fff;border:0;border-radius:12px;padding:14px 22px;font:650 16px "Inter","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;cursor:pointer;width:100%;transition:background .15s,transform .15s}
+  button.cta:hover:not(:disabled){background:var(--accent-d)}
+  button.cta:disabled{background:var(--card2);color:#5c667a;cursor:not-allowed}
+  button.ghost{background:var(--card2);border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer;transition:border-color .15s}
+  button.ghost:hover{border-color:var(--accent)}
+  .msg{border-radius:10px;padding:10px 14px;margin:12px 0;font-size:14px}
+  .msg.err{background:var(--bad-bg);color:var(--bad)}
+  .msg.info{background:var(--warn-bg);color:var(--warn)}
   .pago{text-align:center}
-  .pago img{width:min(290px,78vw);border-radius:20px;background:#fff;padding:12px;box-shadow:var(--sh)}
-  .timer{font-variant-numeric:tabular-nums;color:var(--lav-d);font-size:24px;font-weight:800}
-  .ok{color:var(--mint-d)}
-  .chat{background:var(--card);border-radius:22px;padding:18px;margin:0 0 16px;box-shadow:var(--sh)}
-  .chat .hilo{max-height:270px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin:10px 0}
-  .chat .b{padding:9px 14px;border-radius:18px;font-size:15px;max-width:86%;white-space:pre-wrap;animation:sube .25s ease}
-  .chat .b.u{align-self:flex-end;background:var(--peach);color:#6b2f17;border-bottom-right-radius:6px}
-  .chat .b.a{align-self:flex-start;background:var(--mint);color:#24523f;border-bottom-left-radius:6px}
+  .pago img{width:min(290px,78vw);border-radius:16px;background:#fff;padding:12px}
+  .timer{font-variant-numeric:tabular-nums;color:var(--accent);font-size:22px;font-weight:700}
+  .ok{color:var(--ok)}
+  .chat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin:0 0 16px}
+  .chat .hilo{max-height:270px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin:12px 0}
+  .chat .b{padding:9px 14px;border-radius:14px;font-size:14.5px;max-width:86%;white-space:pre-wrap;animation:sube .25s ease}
+  .chat .b.u{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:4px}
+  .chat .b.a{align-self:flex-start;background:var(--card2);border:1px solid var(--line);border-bottom-left-radius:4px}
   .chat form{display:flex;gap:8px} .chat form input{flex:1}
-  .chat small{color:var(--muted);display:block;margin-top:8px;font-size:12px}
+  .chat small{color:var(--muted);display:block;margin-top:10px;font-size:12px}
   @keyframes sube{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
   .hidden{display:none}
   footer{color:var(--muted);font-size:12px;margin-top:26px;text-align:center}
@@ -71,8 +75,8 @@
 </head>
 <body>
 <div class="wrap">
-  <div class="kicker" id="negocio">&nbsp;</div>
-  <h1 id="titulo">Aparta tu lugar ✨</h1>
+  <div class="bar"><div class="brand"><span class="logo">A</span><span id="negocio">&nbsp;</span></div><span class="kicker">Reserva en línea</span></div>
+  <h1 id="titulo">Aparta tu lugar</h1>
   <p class="lede" id="descripcion"></p>
 
   <div class="chat hidden" id="chat">
