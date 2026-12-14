@@ -3,11 +3,16 @@ import hashlib
 import hmac
 import itertools
 import json
+import struct
+import zlib
 from datetime import time, timedelta
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import select
+
+from app.main import crear_app
 
 from app.ia.llm import ErrorLLM, LLMBase
 from app.models import (
@@ -24,6 +29,7 @@ from app.models import (
 from app.servicios import agenda
 from app.whatsapp.bot import (
     BotWhatsApp,
+    _qr_png_rgb,
     asegurar_dueno_preconfigurado,
     desvincular,
     dueno_vinculado,
@@ -641,3 +647,117 @@ def test_avisar_fuera_de_ventana_24h_con_y_sin_plantilla(client, settings, facto
     assert len(wa.plantillas) == 1
     assert wa.plantillas[0]["nombre"] == "aviso_aparta_utility"
     assert "Elena Con Plantilla" in wa.plantillas[0]["parametros"][0]
+
+
+# ================================================================== 8. Fixes de producción (Kapso, ecos, QR RGB, media)
+def test_webhook_whatsapp_ignora_eventos_kapso_no_received(settings, factory, pey, wa):
+    settings.asistente_nombre = "Aparta"
+    settings.whatsapp_dueno_telefono = DUENO_TEL
+    app = crear_app(settings=settings, pey=pey, session_factory=factory, whatsapp=wa)
+    payload = {
+        "data": {
+            "conversation": {"phone_number": DUENO_WA},
+            "message": {"id": "k-evt-1", "type": "text", "text": {"body": "qué hay hoy"}},
+        }
+    }
+    with TestClient(app) as c:
+        r_sent = c.post(
+            "/webhooks/whatsapp",
+            json=payload,
+            headers={"X-Webhook-Event": "whatsapp.message.sent"},
+        )
+        assert r_sent.status_code == 200 and r_sent.json() == {"ok": True}
+        assert len(wa.mensajes) == 0
+
+        r_recv = c.post(
+            "/webhooks/whatsapp",
+            json=payload,
+            headers={"X-Webhook-Event": "whatsapp.message.received"},
+        )
+        assert r_recv.status_code == 200 and r_recv.json() == {"ok": True}
+        assert len(wa.mensajes) == 1
+        assert "no tienes citas" in wa.ultimo
+
+
+def test_filtro_salientes_bloquea_ecos_del_propio_bot(bot_wa, wa, pey, factory):
+    _vincular(bot_wa, factory)
+    # 1) Eco de un mensaje saliente de texto/botones
+    bot_wa.manejar_webhook(_wh_texto(DUENO_WA, "cobra 45 por shampoo"))
+    id_saliente_texto = wa.mensajes[-1]["id"]
+    assert id_saliente_texto in bot_wa._salientes
+
+    n_antes = len(wa.mensajes)
+    assert bot_wa.manejar_webhook(_wh_texto(DUENO_WA, "cobra 45 por shampoo", mid=id_saliente_texto)) == 0
+    assert len(wa.mensajes) == n_antes
+
+    # 2) Eco de un mensaje saliente de imagen (QR)
+    btn_ok = wa.mensajes[-1]["botones"][0][1]
+    bot_wa.manejar_webhook(_wh_boton(DUENO_WA, btn_ok))
+    id_saliente_img = wa.imagenes[-1]["id"]
+    assert id_saliente_img in bot_wa._salientes
+
+    n_antes2 = len(wa.mensajes)
+    assert bot_wa.manejar_webhook(_wh_texto(DUENO_WA, "qué hay hoy", mid=id_saliente_img)) == 0
+    assert len(wa.mensajes) == n_antes2 and len(pey.qrs) == 1
+
+
+def test_qr_png_rgb_genera_png_8bit_rgb_valido():
+    png = _qr_png_rgb('{"TYP":1,"IDC":"IDC00000001"}', scale=4, border=2)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+
+    # Recorre todos los chunks PNG verificando CRC32 y estructura IHDR/IDAT/IEND
+    pos = 8
+    chunks: dict[bytes, bytes] = {}
+    while pos < len(png):
+        length = struct.unpack(">I", png[pos : pos + 4])[0]
+        ctype = png[pos + 4 : pos + 8]
+        data = png[pos + 8 : pos + 8 + length]
+        crc = struct.unpack(">I", png[pos + 8 + length : pos + 12 + length])[0]
+        assert (zlib.crc32(ctype + data) & 0xFFFFFFFF) == crc
+        chunks[ctype] = data
+        pos += 12 + length
+    assert pos == len(png)
+    assert set(chunks.keys()) == {b"IHDR", b"IDAT", b"IEND"}
+
+    ancho, alto, bit_depth, color_type, comp, filt, interlace = struct.unpack(">IIBBBBB", chunks[b"IHDR"])
+    assert ancho > 0 and alto > 0
+    assert bit_depth == 8
+    assert color_type == 2  # Truecolor RGB
+    assert (comp, filt, interlace) == (0, 0, 0)
+    raw = zlib.decompress(chunks[b"IDAT"])
+    assert len(raw) == alto * (1 + ancho * 3)
+
+
+def test_kapso_descargar_media_envia_phone_number_id_y_prefiere_download_url():
+    llamadas: list[httpx.Request] = []
+    api_key = "kapso-key-media-123"
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        llamadas.append(req)
+        assert req.headers.get("x-api-key") == api_key
+        if req.url.path == "/meta/whatsapp/v21.0/aud_kapso_1":
+            return httpx.Response(
+                200,
+                json={
+                    "download_url": "https://cdn.kapso.ai/media/aud_kapso_1.ogg",
+                    "url": "https://cdn.meta.invalid/media/no_usar.ogg",
+                    "mime_type": "audio/ogg; codecs=opus",
+                },
+            )
+        if str(req.url) == "https://cdn.kapso.ai/media/aud_kapso_1.ogg":
+            return httpx.Response(200, content=b"OggS-kapso-audio", headers={"content-type": "audio/ogg"})
+        return httpx.Response(404)
+
+    cl = KapsoWhatsAppCliente(
+        token=api_key,
+        phone_number_id="9988",
+        webhook_secret="whs",
+        kapso_url="https://api.kapso.ai",
+        api_version="v21.0",
+        transporte=httpx.MockTransport(handler),
+    )
+    raw, mime = cl.descargar_media("aud_kapso_1")
+    assert raw == b"OggS-kapso-audio" and mime == "audio/ogg"
+    assert len(llamadas) == 2
+    assert llamadas[0].url.params.get("phone_number_id") == "9988"
+    assert str(llamadas[1].url) == "https://cdn.kapso.ai/media/aud_kapso_1.ogg"

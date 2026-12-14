@@ -105,16 +105,22 @@ def test_enmascarar_telefono_y_url_pago_publico(settings):
 
 
 def test_crear_sms_fabrica():
-    assert crear_sms(Settings(sms_proveedor="ninguno")) is None
-    assert crear_sms(Settings(sms_proveedor="smsmasivos", sms_api_key="")) is None
+    assert crear_sms(Settings(_env_file=None, sms_proveedor="ninguno")) is None
+    assert crear_sms(Settings(_env_file=None, sms_proveedor="smsmasivos", sms_api_key="")) is None
 
-    c1 = crear_sms(Settings(sms_proveedor="smsmasivos", sms_api_key="clave-demo"))
+    c1 = crear_sms(Settings(_env_file=None, sms_proveedor="smsmasivos", sms_api_key="clave-demo"))
     assert isinstance(c1, ClienteSMSMasivos)
     assert c1.proveedor == "smsmasivos"
+    assert c1._sandbox is False
     c1.close()
 
-    assert crear_sms(Settings(sms_proveedor="twilio", sms_api_key="AC123", sms_api_secret="", sms_from="+525500000000")) is None
-    c2 = crear_sms(Settings(sms_proveedor="twilio", sms_api_key="AC123", sms_api_secret="tok", sms_from="+525500000000"))
+    c1_sb = crear_sms(Settings(_env_file=None, sms_proveedor="smsmasivos", sms_api_key="clave-demo", sms_sandbox=True))
+    assert isinstance(c1_sb, ClienteSMSMasivos)
+    assert c1_sb._sandbox is True
+    c1_sb.close()
+
+    assert crear_sms(Settings(_env_file=None, sms_proveedor="twilio", sms_api_key="AC123", sms_api_secret="", sms_from="+525500000000")) is None
+    c2 = crear_sms(Settings(_env_file=None, sms_proveedor="twilio", sms_api_key="AC123", sms_api_secret="tok", sms_from="+525500000000"))
     assert isinstance(c2, ClienteTwilioSMS)
     assert c2.proveedor == "twilio"
     c2.close()
@@ -147,6 +153,26 @@ def test_cliente_smsmasivos_envio_exitoso():
         "country_code": ["52"],
         "sandbox": ["0"],
     }
+
+
+def test_cliente_smsmasivos_sandbox_flag():
+    envios: list[dict] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        envios.append(parse_qs(req.content.decode("utf-8")))
+        return httpx.Response(200, json={"success": True, "id": "smsm-sb"})
+
+    c_true = ClienteSMSMasivos("clave-demo", sandbox=True, transporte=httpx.MockTransport(handler))
+    c_false = ClienteSMSMasivos("clave-demo", sandbox=False, transporte=httpx.MockTransport(handler))
+    try:
+        assert c_true.enviar("5512345678", "Prueba sandbox") == "smsm-sb"
+        assert c_false.enviar("5512345678", "Prueba produccion") == "smsm-sb"
+    finally:
+        c_true.close()
+        c_false.close()
+
+    assert envios[0]["sandbox"] == ["1"]
+    assert envios[1]["sandbox"] == ["0"]
 
 
 def test_cliente_smsmasivos_errores_sin_filtrar_api_key():

@@ -9,11 +9,13 @@ Reglas de seguridad (el modelo de lenguaje NUNCA cobra ni confirma cobros):
   por botón (atómica, de un solo uso y con vigencia acotada).
 - Aplican el tope por cobro, un cobro pendiente por cita/teléfono y el interruptor de pausa.
 """
-import io
 import json
 import logging
 import re
 import secrets
+import struct
+import zlib
+from collections import deque
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
@@ -75,6 +77,23 @@ def _dia(dt: datetime, hoy: datetime) -> str:
     return "hoy" if d == 0 else "mañana" if d == 1 else "ayer" if d == -1 else f"{dt:%d/%m}"
 
 
+def _qr_png_rgb(qr_string: str, scale: int = 8, border: int = 4) -> bytes:
+    """Genera un PNG 8-bit RGB (color_type=2, bit_depth=8) compatible con Meta/WhatsApp Cloud API."""
+    qr = segno.make(qr_string, error="m")
+    filas = [
+        bytes(0 if bit else 255 for bit in row for _ in range(3))
+        for row in qr.matrix_iter(scale=scale, border=border)
+    ]
+    alto, ancho = len(filas), len(filas[0]) // 3
+    crudo = b"".join(b"\x00" + f for f in filas)
+
+    def _chunk(tipo: bytes, datos: bytes) -> bytes:
+        return struct.pack(">I", len(datos)) + tipo + datos + struct.pack(">I", zlib.crc32(tipo + datos) & 0xFFFFFFFF)
+
+    ihdr = struct.pack(">IIBBBBB", ancho, alto, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", zlib.compress(crudo, 6)) + _chunk(b"IEND", b"")
+
+
 # ------------------------------------------------------------------ vinculación y helpers públicos
 def generar_codigo(db: Session) -> tuple[str, datetime]:
     """Código de vinculación de un solo uso (8 caracteres, 10 min de vigencia)."""
@@ -120,7 +139,9 @@ def ventana_24h_activa(dueno: WhatsAppDueno | None) -> bool:
 def _normalizar_mensaje(raw: Any, fallback_from: str = "") -> dict[str, str] | None:
     if not isinstance(raw, dict):
         return None
-    if str(raw.get("direction") or "").lower() == "outbound" or raw.get("from_me") is True:
+    kapso_meta = raw.get("kapso") if isinstance(raw.get("kapso"), dict) else {}
+    direction = str(raw.get("direction") or kapso_meta.get("direction") or "").lower()
+    if direction == "outbound" or raw.get("from_me") is True:
         return None
 
     from_id = str(
@@ -203,6 +224,9 @@ def extraer_mensajes_webhook(payload: dict) -> list[dict[str, str]]:
     """Extrae y normaliza mensajes entrantes desde Meta Cloud API o Kapso."""
     if not isinstance(payload, dict):
         return []
+    evento = str(payload.get("event") or payload.get("type") or "").strip().lower()
+    if evento.startswith("whatsapp.") and evento != "whatsapp.message.received":
+        return []
     salida: list[dict[str, str]] = []
 
     # 1. Formato estándar Meta Cloud API: entry[].changes[].value.messages[]
@@ -268,6 +292,7 @@ class BotWhatsApp:
         self.factory = factory
         self.llm = llm
         self.on_cobro_creado = on_cobro_creado
+        self._salientes: deque[str] = deque(maxlen=500)
 
     # ------------------------------------------------------------------ entrada webhook
     def manejar_webhook(self, payload: dict) -> int:
@@ -275,6 +300,8 @@ class BotWhatsApp:
         mensajes = extraer_mensajes_webhook(payload)
         procesados = 0
         for msg in mensajes:
+            if msg["id"] and msg["id"] in self._salientes:
+                continue
             with self.factory() as db:
                 try:
                     negocio_svc.refrescar(db, self.settings)
@@ -309,10 +336,18 @@ class BotWhatsApp:
             db.rollback()
             return False
 
+    def _marcar_saliente(self, message_id: str) -> str:
+        """Registra en memoria el ID de todo mensaje saliente para impedir cualquier bucle de eco sin abrir otra sesión SQLite."""
+        if message_id:
+            self._salientes.append(message_id[:128])
+        return message_id
+
     def _decir(self, wa_id: str, texto: str, botones: BotonesWA | None = None) -> str:
         if botones:
-            return self.wa.enviar_botones(wa_id, texto, botones)
-        return self.wa.enviar_texto(wa_id, texto)
+            mid = self.wa.enviar_botones(wa_id, texto, botones)
+        else:
+            mid = self.wa.enviar_texto(wa_id, texto)
+        return self._marcar_saliente(mid)
 
     # ------------------------------------------------------------------ despacho de mensajes
     def _procesar_mensaje(self, db: Session, msg: dict[str, str]) -> None:
@@ -710,9 +745,13 @@ class BotWhatsApp:
             db.rollback()
             self._decir(wa_id, f"{exc} No se cobró nada.")
             return
-        except ErrorPey:
+        except ErrorPey as exc:
             db.rollback()
-            self._decir(wa_id, "No pude generar el cobro con el banco en este momento. No se cobró nada; intenta de nuevo en unos segundos.")
+            msg_pey = str(exc)
+            if "no está registrado" in msg_pey.lower() or "CREATE_CODI_PN_ERROR" in msg_pey:
+                self._decir(wa_id, "Ese celular no está registrado en CoDi (Banxico). Puedes cobrarle con un QR en su lugar.")
+            else:
+                self._decir(wa_id, "No pude generar el cobro con el banco en este momento. No se cobró nada; intenta de nuevo en unos segundos.")
             return
 
         if self.on_cobro_creado is not None:
@@ -729,13 +768,12 @@ class BotWhatsApp:
         base = (self.settings.public_base_url or "").strip().rstrip("/")
         link = f"\nLink de pago: {base}/p/{cobro.codigo}" if base and cobro.codigo else ""
         if cobro.canal == "qr" and cobro.qr_string:
-            buf = io.BytesIO()
-            segno.make(cobro.qr_string, error="m").save(buf, kind="png", scale=8, border=3, dark="#000000", light="#ffffff")
+            png_rgb = _qr_png_rgb(cobro.qr_string, scale=8, border=4)
             pie = (
                 f"Cobro de {_pesos(cobro.monto_cts)}. Pídele que lo escanee con la app de su banco (CoDi). "
                 f"Vence a las {hora_vence}. Te aviso cuando pague.{link}"
             )
-            self.wa.enviar_imagen(wa_id, buf.getvalue(), pie)
+            self._marcar_saliente(self.wa.enviar_imagen(wa_id, png_rgb, pie))
         else:
             tel_fmt = formatear_telefono(telefono_destino) if telefono_destino and len(telefono_destino) == 10 else (telefono_destino or "")
             self._decir(
@@ -768,13 +806,13 @@ class BotWhatsApp:
                 self._decir(wa_id, str(exc))
 
     # ------------------------------------------------------------------ avisos (eventos → WhatsApp)
-    def _notificar(self, dueno: WhatsAppDueno, texto: str, botones: BotonesWA | None = None) -> bool:
+    def _notificar(self, wa_id: str, en_ventana: bool, texto: str, botones: BotonesWA | None = None) -> bool:
         """Envía respetando la ventana de 24h. Devuelve True si envió, False si se omitió por falta de plantilla."""
-        if ventana_24h_activa(dueno):
-            self._decir(dueno.wa_id, texto, botones)
+        if en_ventana:
+            self._decir(wa_id, texto, botones)
             return True
         if self.settings.whatsapp_template_aviso:
-            self.wa.enviar_plantilla(dueno.wa_id, self.settings.whatsapp_template_aviso, [texto])
+            self._marcar_saliente(self.wa.enviar_plantilla(wa_id, self.settings.whatsapp_template_aviso, [texto]))
             return True
         logger.info("Ventana de 24h cerrada y sin whatsapp_template_aviso; se omite aviso de WhatsApp.")
         return False
@@ -787,6 +825,8 @@ class BotWhatsApp:
             if dueno is None:
                 db.rollback()
                 return 0
+            wa_id_dueno = dueno.wa_id
+            en_ventana = ventana_24h_activa(dueno)
             negocio_svc.refrescar(db, self.settings)
             st = self._estado(db)
             eventos = db.scalars(select(Evento).where(Evento.id > st.ultimo_evento_id).order_by(Evento.id).limit(50)).all()
@@ -795,12 +835,12 @@ class BotWhatsApp:
 
             for ev_id, texto in lote:
                 if texto:
-                    if self._notificar(dueno, texto):
+                    if self._notificar(wa_id_dueno, en_ventana, texto):
                         enviados += 1
                 st_actual = self._estado(db)
                 st_actual.ultimo_evento_id = ev_id
                 db.commit()
-            enviados += self._avisos_unicos(db, dueno)
+            enviados += self._avisos_unicos(db, wa_id_dueno, en_ventana)
         return enviados
 
     def _texto_evento(self, db: Session, ev: Evento) -> str | None:
@@ -828,7 +868,7 @@ class BotWhatsApp:
             return f"La cita de {cita.cliente_nombre} necesita tu revisión: {ev.detalle[:140]}"
         return None
 
-    def _avisos_unicos(self, db: Session, dueno: WhatsAppDueno) -> int:
+    def _avisos_unicos(self, db: Session, wa_id_dueno: str, en_ventana: bool) -> int:
         n = 0
         ahora = agenda.ahora_local(self.settings)
 
@@ -852,7 +892,7 @@ class BotWhatsApp:
                 else "Buenos días. Hoy no tienes citas confirmadas todavía."
             )
             db.rollback()
-            if self._notificar(dueno, cuerpo):
+            if self._notificar(wa_id_dueno, en_ventana, cuerpo):
                 db.add(WhatsAppAviso(clave=clave))
                 db.commit()
                 n += 1
@@ -873,7 +913,7 @@ class BotWhatsApp:
         db.rollback()
 
         for clave, promo_id, texto in promos_pendientes:
-            if self._notificar(dueno, texto, [("Aceptar", f"pa:{promo_id}"), ("Rechazar", f"pr:{promo_id}")]):
+            if self._notificar(wa_id_dueno, en_ventana, texto, [("Aceptar", f"pa:{promo_id}"), ("Rechazar", f"pr:{promo_id}")]):
                 db.add(WhatsAppAviso(clave=clave))
                 db.commit()
                 n += 1

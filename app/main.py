@@ -464,6 +464,9 @@ def crear_app(
             raise HTTPException(400, "Cuerpo inválido.")
         if not isinstance(payload, dict):
             raise HTTPException(400, "Cuerpo inválido.")
+        ev_header = (request.headers.get("x-webhook-event") or "").strip().lower()
+        if ev_header and ev_header != "whatsapp.message.received":
+            return {"ok": True}
         await run_in_threadpool(bot_wa.manejar_webhook, payload)
         return {"ok": True}
 

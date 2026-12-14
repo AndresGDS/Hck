@@ -203,7 +203,11 @@ class _GraphWhatsAppBase(WhatsAppBase):
             raise ErrorWhatsApp("Identificador de media inválido.")
         url_meta = f"{self._graph_base}/{media_id}"
         try:
-            r_meta = self._http.get(url_meta, headers=self._auth_headers())
+            r_meta = self._http.get(
+                url_meta,
+                params={"phone_number_id": self._phone_number_id},
+                headers=self._auth_headers(),
+            )
         except httpx.HTTPError as exc:
             raise ErrorWhatsApp(f"No se pudo consultar media en WhatsApp: {type(exc).__name__}") from None
         if r_meta.status_code >= 400:
@@ -213,7 +217,7 @@ class _GraphWhatsAppBase(WhatsAppBase):
         except ValueError:
             raise ErrorWhatsApp("Metadatos de media inválidos.") from None
 
-        url_descarga = str(meta.get("url") or "").strip()
+        url_descarga = str(meta.get("download_url") or meta.get("url") or "").strip()
         parsed = urlparse(url_descarga)
         if parsed.scheme != "https" or not parsed.netloc:
             raise ErrorWhatsApp("URL de descarga de media inválida (se requiere HTTPS).")

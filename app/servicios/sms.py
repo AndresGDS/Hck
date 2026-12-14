@@ -85,6 +85,7 @@ class ClienteSMSMasivos(SMSBase):
         api_key: str,
         codigo_pais: str = "52",
         timeout: float = 10.0,
+        sandbox: bool = False,
         transporte: httpx.BaseTransport | None = None,
     ) -> None:
         clave = (api_key or "").strip()
@@ -92,6 +93,7 @@ class ClienteSMSMasivos(SMSBase):
             raise ErrorSMS("SMS_API_KEY no esta configurado para SMSMasivos.")
         self._api_key = clave
         self._codigo_pais = (codigo_pais or "52").strip().lstrip("+") or "52"
+        self._sandbox = bool(sandbox)
         self._http = httpx.Client(timeout=timeout, transport=transporte)
 
     def close(self) -> None:
@@ -106,7 +108,7 @@ class ClienteSMSMasivos(SMSBase):
                     "message": mensaje,
                     "numbers": telefono10,
                     "country_code": self._codigo_pais,
-                    "sandbox": "0",
+                    "sandbox": "1" if self._sandbox else "0",
                 },
             )
         except httpx.HTTPError as exc:
@@ -216,6 +218,7 @@ def crear_sms(settings: Settings) -> SMSBase | None:
             api_key=settings.sms_api_key,
             codigo_pais=settings.sms_codigo_pais,
             timeout=settings.sms_http_timeout,
+            sandbox=settings.sms_sandbox,
         )
     if prov == "twilio":
         if not ((settings.sms_api_key or "").strip() and (settings.sms_api_secret or "").strip() and (settings.sms_from or "").strip()):

@@ -108,6 +108,7 @@ def horario(dia: date | None = None, hora: str = "12:00") -> str:
 def settings(tmp_path):
     # TEST_DATABASE_URL permite correr toda la suite contra PostgreSQL real.
     return Settings(
+        _env_file=None,
         database_url=os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{tmp_path / 'prueba.db'}",
         pey_api_key="api-key-falsa",
         pey_webhook_secret=SECRETO,

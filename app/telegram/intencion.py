@@ -84,6 +84,7 @@ def interpretar_cobro(texto: str) -> OrdenCobro:
     mc = re.search(r"\b(?:por|concepto)\s+(.+)$", t)
     if mc:
         o.concepto = re.sub(r"\b(al )?(push|celular|cel|movil|notificacion)\b", "", mc.group(1)).strip(" .,:;")
+        o.concepto = re.sub(r"\s+\b(a|al|para|del|de)\b\s*$", "", o.concepto).strip(" .,:;")
         o.concepto = re.sub(r"\s+", " ", o.concepto)
         t = t[: mc.start()]
     mn = re.search(r"\ba\s+((?!la\b|el\b|los\b|las\b|un\b|una\b)[a-zñ]{2,}(?:\s+[a-zñ]{2,}){0,3})\s*$", t.strip(" .,:;"))

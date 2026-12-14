@@ -89,6 +89,7 @@ class Settings(BaseSettings):
     sms_api_secret: str = ""  # Twilio Auth Token (opcional en SMSMasivos)
     sms_from: str = ""  # Twilio número remitente E.164 (+52... / +1...)
     sms_codigo_pais: str = "52"
+    sms_sandbox: bool = False  # True = modo prueba en SMSMasivos (valida sin gastar créditos reales)
     sms_http_timeout: float = Field(default=10.0, gt=0)
     intervalo_sms_seg: int = Field(default=5, ge=2)
 
@@ -109,7 +110,7 @@ class Settings(BaseSettings):
     ollama_model: str = "qwen2.5:7b-instruct"
     ollama_timeout: float = Field(default=90.0, gt=0)
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     llm_timeout: float = Field(default=25.0, gt=0)
     chat_max_por_minuto: int = Field(default=20, ge=1)
 
