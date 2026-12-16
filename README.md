@@ -20,14 +20,18 @@ app/
   pey.py               cliente del API de pey + verificación de firma (Standard Webhooks)
   servicios/agenda.py  disponibilidad y reserva (doble reserva evitada por restricción única)
   servicios/pagos.py   webhook, consulta de respaldo, expiración, pagos tardíos/duplicados
+  servicios/cobros_dueno.py  cobros de saldo, extra y libres del dueño (con código público /p/{codigo})
+  servicios/sms.py     SMS saliente 1 vía (SMSMasivos MX / Twilio), GSM-7 <=160 chars, idempotente
   servicios/promociones.py  pronóstico de ocupación y sugerencias de promoción (el dueño decide)
-  ia/llm.py            cliente de Gemini (REST) y guardia anti-cifras-inventadas
+  whatsapp/            asistente del dueño en WhatsApp (Meta Cloud API / Kapso) con notas de voz y botones
+  telegram/            asistente opcional del dueño en Telegram
+  ia/llm.py            cliente de Gemini/Ollama, transcripción de voz y guardia anti-cifras-inventadas
   ia/reserva_chat.py   reserva conversacional (propone; nunca cobra)
   ia/asistente_dueno.py  preguntas del dueño sobre su negocio (solo lectura)
-  tareas.py            bucles de fondo (reconciliación, expiración, sugerencias)
-  static/              reservar.html (cliente) y panel.html (dueño)
+  tareas.py            bucles de fondo (reconciliación, expiración, sugerencias, avisos WA/TG, SMS)
+  static/              reservar.html (cliente), pagar.html (/p/{codigo}) y panel.html (dueño)
 scripts/generar_historial.py  historial SINTÉTICO para demostrar pronóstico y sugerencias
-tests/                 94 pruebas (cliente de pey y LLM FALSOS solo aquí)
+tests/                 248+ pruebas automatizadas (clientes falsos solo aquí)
 ```
 
 ## IA: qué hace y qué NO hace
@@ -64,8 +68,10 @@ Cobros SIMULADOS (botón «Simular que ya pagué»; el webhook sí viaja firmado
 ejemplo para el pronóstico y las sugerencias, y la IA que tengas configurada (`LLM_PROVEEDOR`). Sin IA configurada usa un
 asistente DE REGLAS (no es IA) solo para poder ver el chat. No se usa en producción: vive en `scripts/`, fuera de `app/`.
 
-Además trae un **Telegram simulado** en `/demo/telegram` (ya vinculado): es el mismo bot que el real, para probar «cobra $45 al
-5512345678», confirmar con los botones, ver el QR y simular el pago, sin crear nada en Telegram.
+Además trae simuladores web listos para probar los 3 canales sin credenciales:
+- **WhatsApp del dueño** en `/demo/whatsapp` (ya vinculado, incluye botón de nota de voz demo, botones Confirmar/Cancelar y entrega de QR en imagen).
+- **SMS del cliente (1 vía)** en `/demo/sms` (muestra los SMS reales de 1 segmento GSM-7 con enlaces clicables `/p/{codigo}`).
+- **Telegram simulado** en `/demo/telegram` (opcional, ya vinculado).
 
 ## Ejecutar en local (Windows PowerShell)
 
@@ -161,8 +167,23 @@ Reglas de seguridad (las aplica el servidor, no la pantalla):
 > ALTER TABLE cobros ADD COLUMN telefono VARCHAR(10);
 > ALTER TABLE cobros ADD COLUMN origen VARCHAR(10) NOT NULL DEFAULT 'panel';
 > CREATE UNIQUE INDEX uq_cobro_libre_pendiente_por_telefono ON cobros (telefono) WHERE tipo = 'libre' AND estado = 'pendiente' AND telefono IS NOT NULL;
+> -- enlace público corto (/p/{codigo}) para SMS y pantalla completa:
+> ALTER TABLE cobros ADD COLUMN codigo VARCHAR(24);
+> CREATE UNIQUE INDEX uq_cobros_codigo ON cobros (codigo);
 > ```
-> Las tablas `telegram_*` son nuevas y `create_all` las crea solas.
+> Las tablas `telegram_*`, `whatsapp_*` y `sms_*` son nuevas y `create_all` las crea solas.
+
+### Arquitectura omnicanal: Web + WhatsApp (dueño) + SMS 1 vía (cliente)
+
+- **Web (`/`, `/panel`, `/p/{codigo}`):** el cliente reserva con formulario o chat IA, descarga su cita en `.ics` y paga cualquier cobro de saldo/extra/libre desde un enlace público corto (`/p/{codigo}`) sin exponer datos personales (`Cache-Control: no-store`). El panel incluye KPI de ahorro estimado vs. terminal tradicional, QR en pantalla completa, historial de cobros libres y vinculación de WhatsApp/SMS.
+- **Asistente de WhatsApp del dueño (`WHATSAPP_PROVEEDOR=meta` o `kapso`):**
+  - Verificación criptográfica obligatoria (`X-Hub-Signature-256` en Meta / HMAC en Kapso) y verificación `GET /webhooks/whatsapp`.
+  - Vinculación segura desde el panel con `/vincular CÓDIGO` (o `WHATSAPP_DUENO_TELEFONO`). Cualquier otro número se ignora en silencio.
+  - Soporta **texto y notas de voz**: el audio se transcribe con Gemini (sin retener bloqueos de BD) y pasa por el mismo intérprete determinista y confirmación explícita por botón (**Confirmar QR / Enviar Push / Cancelar**). El LLM nunca cobra ni confirma por sí solo.
+  - Respeta la ventana gratuita de 24 h de Meta (con soporte opcional de `WHATSAPP_TEMPLATE_AVISO` fuera de ventana).
+- **SMS saliente de 1 vía para clientes (`SMS_PROVEEDOR=smsmasivos` o `twilio`):**
+  - Envía confirmaciones de cita, enlaces cortos `/p/{codigo}` y recibos de pago a clientes con celular de 10 dígitos.
+  - Sanitización estricta a **GSM-7 básico de 1 septeto (`<= 160` caracteres = 1 segmento)**, idempotencia por clave única (`sms_envios`) y tolerancia a fallos (un error de SMS nunca interrumpe reservas ni pagos).
 
 ### Cobro libre (sin cita)
 

@@ -120,6 +120,7 @@ class Ocupacion(Base):
 class Cobro(Base):
     __tablename__ = "cobros"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    codigo: Mapped[Optional[str]] = mapped_column(String(24), unique=True, nullable=True)  # token público no enumerable (/p/{codigo})
     cita_id: Mapped[Optional[int]] = mapped_column(ForeignKey("citas.id"), index=True, nullable=True)  # None = cobro libre
     # anticipo: el que paga el cliente al reservar (uno por cita). saldo y extra: los genera el dueño después sobre una cita.
     # libre: el dueño cobra un monto a alguien, sin cita (venta suelta).
@@ -228,3 +229,82 @@ class TelegramAviso(Base):
     __tablename__ = "telegram_avisos"
     clave: Mapped[str] = mapped_column(String(60), primary_key=True)
     enviado_en: Mapped[datetime] = mapped_column(DateTime, default=ahora_utc)
+
+
+# ------------------------------------------------------------------ asistente de WhatsApp del dueño
+class WhatsAppDueno(Base):
+    """Teléfono del dueño vinculado desde el panel. Solo este número puede dar órdenes por WhatsApp."""
+
+    __tablename__ = "whatsapp_duenos"
+    telefono: Mapped[str] = mapped_column(String(16), primary_key=True)  # 10 dígitos MX normalizados
+    wa_id: Mapped[str] = mapped_column(String(24))  # ID exacto para responder vía Meta/Kapso (ej. 5215512345678)
+    vinculado_en: Mapped[datetime] = mapped_column(DateTime, default=ahora_utc)
+    ultima_interaccion_en: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)  # control ventana 24 h
+
+
+class WhatsAppCodigo(Base):
+    """Código de un solo uso generado en el panel para vincular el WhatsApp del dueño."""
+
+    __tablename__ = "whatsapp_codigos"
+    codigo: Mapped[str] = mapped_column(String(12), primary_key=True)
+    expira_en: Mapped[datetime] = mapped_column(DateTime)
+
+
+class WhatsAppPropuesta(Base):
+    """Propuesta de cobro en WhatsApp esperando confirmación explícita por botón (un solo uso)."""
+
+    __tablename__ = "whatsapp_propuestas"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    telefono: Mapped[str] = mapped_column(String(16), index=True)
+    datos: Mapped[str] = mapped_column(Text)  # JSON con tipo, cita, monto_cts, concepto, canal, telefono
+    resumen: Mapped[str] = mapped_column(Text)
+    estado: Mapped[str] = mapped_column(String(12), default="pendiente", index=True)  # pendiente|confirmada|cancelada|expirada
+    creada_en: Mapped[datetime] = mapped_column(DateTime, default=ahora_utc)
+
+
+class WhatsAppMensajeVisto(Base):
+    """Deduplicación de webhooks de WhatsApp por message_id (evita ejecutar dos veces un reintento)."""
+
+    __tablename__ = "whatsapp_mensajes_vistos"
+    message_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    recibido_en: Mapped[datetime] = mapped_column(DateTime, default=ahora_utc)
+
+
+class WhatsAppEstado(Base):
+    """Una fila (id=1): último evento del sistema ya avisado por WhatsApp."""
+
+    __tablename__ = "whatsapp_estado"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ultimo_evento_id: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class WhatsAppAviso(Base):
+    """Avisos únicos de WhatsApp (resumen diario, promociones) para no repetirlos."""
+
+    __tablename__ = "whatsapp_avisos"
+    clave: Mapped[str] = mapped_column(String(60), primary_key=True)
+    enviado_en: Mapped[datetime] = mapped_column(DateTime, default=ahora_utc)
+
+
+# ------------------------------------------------------------------ SMS saliente (1 vía) para clientes
+class SmsEnvio(Base):
+    """Bitácora e idempotencia de SMS salientes (1 segmento GSM-7 <= 160 caracteres)."""
+
+    __tablename__ = "sms_envios"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    clave_idempotencia: Mapped[str] = mapped_column(String(80), unique=True)
+    telefono: Mapped[str] = mapped_column(String(16), index=True)  # 10 dígitos MX
+    mensaje: Mapped[str] = mapped_column(String(160))
+    proveedor: Mapped[str] = mapped_column(String(20))
+    estado: Mapped[str] = mapped_column(String(16), index=True)  # enviado | fallido
+    externo_id: Mapped[str] = mapped_column(String(80), default="")
+    error: Mapped[str] = mapped_column(String(240), default="")
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=ahora_utc)
+
+
+class SmsEstado(Base):
+    """Una fila (id=1): último evento del sistema ya despachado al canal SMS."""
+
+    __tablename__ = "sms_estado"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ultimo_evento_id: Mapped[int] = mapped_column(Integer, default=0)

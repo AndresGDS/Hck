@@ -5,6 +5,8 @@ emergencia, un solo cobro pendiente por cita (lo garantiza la base de datos) y m
 el servidor. El modelo de lenguaje NUNCA llama a `crear` por su cuenta: solo lo hace una acción explícita
 y confirmada del dueño (botón del panel o código de confirmación en Telegram).
 """
+import re
+import secrets
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -16,8 +18,6 @@ from app.config import Settings
 from app.estados import EstadoCita, registrar_evento
 from app.models import Cita, Cobro, Servicio, ahora_utc
 from app.pey import ClientePeyBase, ErrorPey
-
-import re
 
 TIPOS = ("saldo", "extra")
 ESTADOS_COBRABLES = (EstadoCita.CONFIRMADA.value, EstadoCita.COMPLETADA.value)
@@ -121,6 +121,7 @@ def preparar(db: Session, settings: Settings, cita: Cita, tipo: str, monto_cts: 
 def crear(
     db: Session, pey: ClientePeyBase, settings: Settings, cita: Cita, tipo: str,
     monto_cts: int | None = None, concepto: str = "", canal: str = "qr", telefono: str | None = None,
+    origen: str = "panel",
 ) -> Cobro:
     """Crea el cobro en pey y lo registra. Lanza ErrorCobroDueno o ErrorPey."""
     if canal not in ("qr", "push"):
@@ -135,7 +136,8 @@ def crear(
 
     # Se guarda primero una fila reservando el turno (la base de datos impide un segundo pendiente).
     cobro = Cobro(
-        cita_id=cita.id, tipo=p.tipo, concepto=p.concepto, canal=canal, monto_cts=p.monto_cts,
+        codigo=secrets.token_urlsafe(8),
+        cita_id=cita.id, tipo=p.tipo, concepto=p.concepto, canal=canal, monto_cts=p.monto_cts, origen=origen,
         num_ref=str(cita.id % 10_000_000), estado="pendiente",
         expira_en=ahora_utc() + timedelta(seconds=settings.cobro_dueno_expira_seg),
     )
@@ -213,6 +215,7 @@ def crear_libre(
     tel = normalizar_telefono(telefono) if canal == "push" else None
     p = preparar_libre(db, settings, monto_cts, concepto, canal, tel)
     cobro = Cobro(
+        codigo=secrets.token_urlsafe(8),
         cita_id=None, tipo="libre", concepto=p.concepto, canal=canal, monto_cts=p.monto_cts, telefono=tel, origen=origen,
         num_ref="0", estado="pendiente", expira_en=ahora_utc() + timedelta(seconds=settings.cobro_dueno_expira_seg),
     )

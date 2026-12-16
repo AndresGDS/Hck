@@ -94,3 +94,26 @@ def test_efecto_de_promociones_cuenta_citas_con_descuento(client, historial):
     reservar_api(client, inicio=f"{p['fecha']}T{p['hora_inicio']}")
     f = client.get("/api/admin/consultas/efecto_promociones", headers=H).json()["filas"]
     assert f[0][1] == "10%" and f[0][2] == 1 and f[0][3] == "2.00"
+
+
+def test_resumen_cuenta_citas_proximas_y_cobros_libres_pagados(client, pey):
+    from tests.conftest import evento_qr, firmar
+
+    # 1) Cita futura pagada hoy
+    r = reservar_api(client, contacto="5512345678")
+    assert r.status_code == 201
+    qr1 = pey.qrs[-1]
+    raw1, hdr1 = firmar(evento_qr(qr1["id"], qr1["monto_cts"] / 100))
+    assert client.post("/webhooks/pey", content=raw1, headers=hdr1).status_code == 200
+
+    # 2) Cobro libre pagado hoy
+    r2 = client.post("/api/admin/cobros-libres", headers=H, json={"monto": 15.0, "concepto": "Shampoo", "canal": "qr"})
+    assert r2.status_code == 201
+    qr2 = pey.qrs[-1]
+    raw2, hdr2 = firmar(evento_qr(qr2["id"], 15.0))
+    assert client.post("/webhooks/pey", content=raw2, headers=hdr2).status_code == 200
+
+    res = client.get("/api/admin/consultas/resumen_periodo", headers=H).json()
+    mapa = dict(res["filas"])
+    assert mapa["Citas próximas confirmadas"] == 1
+    assert float(mapa["Cobrado por CoDi ($)"]) == pytest.approx((qr1["monto_cts"] / 100) + 15.0)

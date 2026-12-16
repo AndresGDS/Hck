@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.ia.llm import ErrorLLM, LLMBase, numeros_en, texto_respeta_cifras
-from app.models import Cita, Cobro, Promocion, Servicio
+from app.models import Cita, Cobro, Promocion, Servicio, ahora_utc
 from app.servicios import agenda
 from app.servicios.promociones import DIAS
 
@@ -46,15 +46,27 @@ def resumen_periodo(db: Session, settings: Settings, dias: int = 30) -> dict:
     citas = _citas(db, settings, dias)
     atendidas = [c for c in citas if c.estado == "COMPLETADA"]
     desde, hasta = _rango(settings, dias)
+    proximas = int(
+        db.scalar(
+            select(func.count())
+            .select_from(Cita)
+            .where(Cita.inicio >= hasta, Cita.estado == "CONFIRMADA", Cita.sintetica.is_(False))
+        )
+        or 0
+    )
+    desde_utc = ahora_utc() - timedelta(days=max(1, min(int(dias), 365)))
     cobrado = db.scalar(
-        select(func.coalesce(func.sum(Cobro.monto_cts), 0)).join(Cita, Cita.id == Cobro.cita_id)
-        .where(Cobro.estado == "pagado", Cita.inicio >= desde, Cita.inicio < hasta)
+        select(func.coalesce(func.sum(Cobro.monto_cts), 0)).where(
+            Cobro.estado == "pagado",
+            (Cobro.pagado_en >= desde_utc) | ((Cobro.pagado_en.is_(None)) & (Cobro.creado_en >= desde_utc)),
+        )
     ) or 0
     return {
         "titulo": f"Resumen de los últimos {dias} días", "pct_sinteticas": _pct_sint(citas),
         "columnas": ["Concepto", "Valor"],
         "filas": [
-            ["Citas totales", len(citas)], ["Completadas", len(atendidas)],
+            ["Citas totales (periodo)", len(citas)], ["Citas próximas confirmadas", proximas],
+            ["Completadas", len(atendidas)],
             ["No llegaron", sum(1 for c in citas if c.estado == "NO_SHOW")],
             ["Ingreso de servicios completados ($)", _pesos(sum(c.precio_cts for c in atendidas))],
             ["Cobrado por CoDi ($)", _pesos(int(cobrado))],

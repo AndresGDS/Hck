@@ -336,3 +336,21 @@ def test_pregunta_de_solo_lectura_usa_el_asistente(cl, app_tg, tg):
     vincular(cl, app_tg)
     texto(app_tg, CHAT, "cuánto gané este mes")
     assert "resumen" in tg.ultimo.lower() and "Citas totales" in tg.ultimo
+
+
+def test_interpretar_cobro_elimina_preposicion_final_del_concepto(cl, app_tg, tg):
+    from app.telegram.intencion import interpretar_cobro
+
+    orden = interpretar_cobro("cobra $1 por shampoo a 5512345678")
+    assert orden.monto_cts == 100
+    assert orden.telefono_crudo == "5512345678"
+    assert orden.concepto == "shampoo"
+    assert orden.nombre is None
+
+    assert interpretar_cobro("cobra $50 por corte al 5512345678").concepto == "corte"
+    assert interpretar_cobro("cobra $50 por tinte para 5512345678").concepto == "tinte"
+
+    vincular(cl, app_tg)
+    texto(app_tg, CHAT, "cobra $1 por shampoo a 5512345678")
+    assert "«Shampoo»" in tg.ultimo
+    assert "«Shampoo a»" not in tg.ultimo
